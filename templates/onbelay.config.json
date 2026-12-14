@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_branch": "main",
+  "protected_branches": ["main", "master", "release/*"],
+  "commands": {
+    "test": "npm test",
+    "lint": "npm run lint",
+    "typecheck": "npm run typecheck",
+    "build": "npm run build"
+  },
+  "tiers": {
+    "default": "STANDARD",
+    "floor": [
+      {"glob": "docs/**", "tier": "LIGHT"},
+      {"glob": "src/ui/**", "tier": "UI"},
+      {"glob": "src/billing/**", "tier": "DEEP"},
+      {"glob": "src/auth/**", "tier": "DEEP"},
+      {"glob": "migrations/**", "tier": "DEEP"}
+    ]
+  },
+  "models": {
+    "LIGHT": {"class": "fast", "effort": "medium"},
+    "UI": {"class": "balanced", "effort": "high"},
+    "STANDARD": {"class": "balanced", "effort": "high"},
+    "DEEP": {"class": "strong", "effort": "high"}
+  },
+  "model_aliases": {"fast": "haiku", "balanced": "sonnet", "strong": "opus"},
+  "docs": {
+    "map": [
+      {"code": "src/billing/**", "docs": ["docs/billing.md"]},
+      {"code": "migrations/**", "docs": ["docs/data-model.md"]}
+    ]
+  },
+  "protect": {
+    "packs": ["stripe", "database-url", "git-protected", "process"],
+    "extra_packs": [],
+    "hosts": {
+      "local": [],
+      "staging": ["stg-db"],
+      "production": ["prod-db"]
+    },
+    "mcp_env": {}
+  },
+  "away": {
+    "max_continues": 25,
+    "max_minutes": 480
+  }
+}

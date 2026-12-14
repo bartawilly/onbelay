@@ -1,0 +1,74 @@
+[
+  {
+    "role": "tdd-debugging",
+    "name": "superpowers",
+    "url": "https://github.com/obra/superpowers",
+    "install": {
+      "claude-code": "/plugin install superpowers@claude-plugins-official",
+      "other": "see upstream"
+    },
+    "licence": "MIT",
+    "credit": "Jesse Vincent and contributors (obra/superpowers)",
+    "fallback": "Follow skills/test-proof: red first, then green, then the suite."
+  },
+  {
+    "role": "design",
+    "name": "frontend-design",
+    "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/frontend-design",
+    "install": {
+      "claude-code": "/plugin install frontend-design@claude-plugins-official",
+      "other": "see upstream"
+    },
+    "licence": "Apache-2.0",
+    "credit": "Anthropic (claude-plugins-official)",
+    "fallback": "Use the walk checklist in skills/design-gate."
+  },
+  {
+    "role": "design",
+    "name": "impeccable",
+    "url": "https://github.com/pbakaus/impeccable",
+    "install": {
+      "claude-code": "npx impeccable install",
+      "other": "npx impeccable install"
+    },
+    "licence": "Apache-2.0",
+    "credit": "Paul Bakaus and contributors (pbakaus/impeccable)",
+    "fallback": "Use the walk checklist in skills/design-gate."
+  },
+  {
+    "role": "browser",
+    "name": "playwright",
+    "url": "https://github.com/microsoft/playwright-mcp",
+    "install": {
+      "claude-code": "/plugin install playwright@claude-plugins-official",
+      "other": "see upstream"
+    },
+    "licence": "Apache-2.0",
+    "credit": "Microsoft (playwright-mcp)",
+    "fallback": "Walk the page by hand and paste screenshots or console logs."
+  },
+  {
+    "role": "question-ui",
+    "name": "qq",
+    "url": "https://github.com/bartawilly/qq",
+    "install": {
+      "claude-code": "/plugin marketplace add bartawilly/qq, then /plugin install qq@qq",
+      "other": "see upstream"
+    },
+    "licence": "MIT",
+    "credit": "bartawilly/qq",
+    "fallback": "The card files in .onbelay/questions/ are enough; the human reads and answers them directly."
+  },
+  {
+    "role": "memory",
+    "name": "remember",
+    "url": "https://github.com/Digital-Process-Tools/claude-remember",
+    "install": {
+      "claude-code": "/plugin install remember@claude-plugins-official",
+      "other": "see upstream"
+    },
+    "licence": "see upstream",
+    "credit": "Digital Process Tools (claude-remember)",
+    "fallback": "Use skills/memory: .onbelay/memory/ files plus memory-lint."
+  }
+]
