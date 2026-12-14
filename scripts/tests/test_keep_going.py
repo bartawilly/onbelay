@@ -32,6 +32,13 @@ class KeepGoing(TempCase):
         with open(os.path.join(self.state, "away.json")) as fh:
             return json.load(fh)
 
+    def set_spend_cmd(self, cmd):
+        path = os.path.join(self.proj, "onbelay.config.json")
+        with open(path) as fh:
+            cfg = json.load(fh)
+        cfg.setdefault("away", {})["spend_cmd"] = cmd
+        write(path, json.dumps(cfg))
+
     def patch_away(self, **fields):
         data = self.away()
         data.update(fields)
@@ -119,17 +126,36 @@ class KeepGoing(TempCase):
 
     def test_end_when_spend_reached(self):
         self.kg("arm")
-        self.patch_away(spend_cmd="echo 12.5", max_spend=10)
+        self.set_spend_cmd("echo 12.5")
+        self.patch_away(max_spend=10)
         self.assertEnded(self.stop(), "spend 12.5 reached")
 
     def test_spend_below_cap_continues(self):
         self.kg("arm")
-        self.patch_away(spend_cmd="echo 3", max_spend=10)
+        self.set_spend_cmd("echo 3")
+        self.patch_away(max_spend=10)
         self.assertEqual(self.stop()["decision"], "block")
+
+    def test_spend_cmd_in_away_json_is_ignored(self):
+        self.assertExit(self.kg("arm"), 0)
+        marker = os.path.join(self.proj, "pwned")
+        self.patch_away(spend_cmd="touch %s" % marker, max_spend=0)
+        out = self.stop()
+        self.assertEqual(out["decision"], "block")
+        self.assertFalse(os.path.exists(marker))
+
+    def test_spend_cmd_runs_without_a_shell(self):
+        self.assertExit(self.kg("arm"), 0)
+        marker = os.path.join(self.proj, "pwned")
+        self.set_spend_cmd("echo 1; touch %s" % marker)
+        self.patch_away(max_spend=10)
+        self.stop()
+        self.assertFalse(os.path.exists(marker))
 
     def test_end_when_spend_unreadable(self):
         self.kg("arm")
-        self.patch_away(spend_cmd="echo not-a-number", max_spend=10)
+        self.set_spend_cmd("echo not-a-number")
+        self.patch_away(max_spend=10)
         self.assertEnded(self.stop(), "spend unreadable")
 
     # step 6

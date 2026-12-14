@@ -15,6 +15,7 @@ refusals in a row with no change to the ledger or the open cards. Any error lets
 import argparse
 import hashlib
 import os
+import shlex
 import subprocess
 import sys
 
@@ -69,13 +70,19 @@ def end(state, reason):
     return 0
 
 
-def spend_reached(away):
-    # spend_cmd comes from the project's own config, like commands.test, so it runs in a shell.
-    cmd, cap = away.get("spend_cmd"), away.get("max_spend")
+def spend_reached(root, away):
+    # The command is read from the tracked, validated config at hook time, never from away.json
+    # (a local state file any process can write), and it runs without a shell.
+    try:
+        cfg = _lib.load_config(root).get("away") or {}
+    except Exception:
+        return None
+    cmd, cap = cfg.get("spend_cmd"), away.get("max_spend")
     if not cmd or cap is None:
         return None
     try:
-        out = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        argv = shlex.split(cmd)
+        out = subprocess.run(argv, shell=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              universal_newlines=True, timeout=5).stdout.strip()
         spent = float(out.split()[0])
     except Exception:
@@ -128,7 +135,7 @@ def hook(data):
         return end(state, "reached %d continues" % away["max_continues"])
     if minutes >= away["max_minutes"]:
         return end(state, "reached %d minutes" % away["max_minutes"])
-    spent = spend_reached(away)
+    spent = spend_reached(root, away)
     if spent:
         return end(state, spent)
     # 6. stall: refused before and nothing changed since
@@ -162,7 +169,6 @@ def cmd_arm(args, root, config):
         "last_fp": None,
         "max_continues": args.max_continues or caps["max_continues"],
         "max_minutes": args.max_minutes or caps["max_minutes"],
-        "spend_cmd": caps.get("spend_cmd"),
         "max_spend": caps.get("max_spend"),
     }
     os.makedirs(state, exist_ok=True)
