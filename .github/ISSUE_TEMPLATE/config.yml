@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/bartawilly/onbelay/discussions
+    about: Ask how something works, or propose a direction, in Discussions.
+  - name: Security report
+    url: https://github.com/bartawilly/onbelay/security/advisories/new
+    about: A guard bypass or other flaw that could put someone's production at risk. Reported privately, see SECURITY.md.

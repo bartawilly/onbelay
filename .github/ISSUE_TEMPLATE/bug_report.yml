@@ -1,0 +1,83 @@
+name: Bug
+description: Something does not work as the README or the docs say.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Paste output, not a description of it. Replace keys, hosts, user names and local paths with placeholders before you paste.
+        A command the guard should have stopped has its own form: "Guard gap".
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - setup skill or apply.py
+        - ledger, cards or away mode
+        - guard (protect.py)
+        - gate script (tier, doc-freshness, receipt-check, budget-check, memory-lint)
+        - a skill or an agent
+        - plugin install or manifests
+        - docs
+        - other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you expected and what you got.
+      placeholder: |
+        Ran: python3 .onbelay/bin/ledger.py next
+        Expected: the next ready item
+        Got: ...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence that shows it, from a fresh copy of examples/demo-app if you can.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: Output of make check
+      description: Run `make check` in a clone of this repo and paste its last lines. It shows whether the kit itself works on your machine.
+      render: shell
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: onbelay version
+      description: The "version" in kit.json, or the commit id.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and version
+      placeholder: Claude Code 2.x, Codex CLI 0.x, none (git hooks and CI only)
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: OS and Python version
+      placeholder: macOS 15, Python 3.12
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I removed real keys, hosts, user names and local paths from everything pasted above.
+          required: true
+        - label: I searched the open issues for the same problem.
+          required: true

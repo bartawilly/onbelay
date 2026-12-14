@@ -1,0 +1,2 @@
+HEAD: 8f14e45fceea167a5a36dedd4bea2543e1c1d1f0
+READY-TO-PUSH: blank member names are rejected, all tests pass.

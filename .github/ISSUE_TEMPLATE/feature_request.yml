@@ -1,0 +1,58 @@
+name: Feature or change
+description: Propose something the kit should do, or report what you saw on an agent the matrix calls untested.
+title: "feat: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The kit is small on purpose: `kit.json` caps the number of skills, agents and scripts, and the bytes loaded into every session. A proposal that says what it would replace, or why it is worth the bytes, is much easier to accept.
+        Check the [roadmap](https://github.com/bartawilly/onbelay/blob/main/docs/roadmap.md) first: it lists what was cut from this version on purpose.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - A new or changed gate, skill or agent
+        - A provider pack for the guard
+        - Support for another coding agent
+        - A receipt, I ran onbelay on an untested agent or platform
+        - Docs
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What happened, or keeps happening, that the kit does not handle today. A concrete case beats a general one.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: The smallest change that would solve it. If it is a rule, say how it would be enforced (CI check, git hook, agent hook) or that it is advice.
+    validations:
+      required: true
+  - type: textarea
+    id: receipt
+    attributes:
+      label: Commands and output (for receipts and agent support)
+      description: The agent and its version, the commands you ran and what they printed. Replace keys, hosts, user names and local paths with placeholders.
+      render: shell
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other ways to get there, including an existing companion skill or a setting in onbelay.config.json.
+    validations:
+      required: false
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Help
+      options:
+        - label: I can open a pull request for this.
+          required: false

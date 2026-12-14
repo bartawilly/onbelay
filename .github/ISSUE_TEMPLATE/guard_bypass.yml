@@ -1,0 +1,95 @@
+name: Guard gap
+description: A command the guard should deny or ask about and allows, or an everyday command it wrongly stops.
+title: "guard: "
+labels: ["guard"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Stop here if the gap could be used against someone's production.** Report it privately through [a security advisory](https://github.com/bartawilly/onbelay/security/advisories/new) instead. [SECURITY.md](https://github.com/bartawilly/onbelay/blob/main/SECURITY.md) says what counts.
+
+        This form is for gaps that are safe to discuss in public: a provider with no pack, a shape of command a pack misses, or a false positive on an everyday command.
+
+        **Never paste a real key, a real host or a real connection string.** Use the placeholders the tests use: `{LK}` for a live key, `{TK}` for a test key, `{PU}` for a production URL. The full list is in `scripts/tests/_support.py`.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of gap
+      options:
+        - Allowed, should be denied or asked about
+        - Denied or asked about, should be allowed (false positive)
+        - Wrong environment worked out (production seen as test, or the reverse)
+        - A provider that has no pack yet
+    validations:
+      required: true
+  - type: dropdown
+    id: pack
+    attributes:
+      label: Pack
+      options:
+        - stripe
+        - database-url
+        - git-protected
+        - process
+        - a pack of my own (protect.extra_packs)
+        - none exists yet
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: The command, with placeholders
+      description: One line, exactly as the agent would run it, with every secret and host replaced by a placeholder.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: got
+    attributes:
+      label: What the guard answered
+      description: The decision you saw. Either the line that `python3 .onbelay/bin/protect.py check -- <command>` prints, or the hook's answer in your agent.
+      placeholder: allow - - -
+    validations:
+      required: true
+  - type: dropdown
+    id: expected
+    attributes:
+      label: What it should answer
+      options:
+        - deny
+        - ask
+        - allow
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What the command does, and why that answer is the right one.
+    validations:
+      required: true
+  - type: textarea
+    id: row
+    attributes:
+      label: Test row (optional)
+      description: The line you would add to scripts/tests/cases/must-block.tsv or must-allow.tsv. The expectation, a tab, the command.
+      render: text
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: onbelay version
+      description: The "version" in kit.json, or the commit id.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: Nothing above is a real key, host, connection string or account id.
+          required: true
+        - label: This gap cannot be used to harm a real system as written here. If it can, I am using a private advisory instead.
+          required: true

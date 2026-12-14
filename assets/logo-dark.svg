@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 490 164" width="490" height="164" role="img" aria-labelledby="t">
+  <title id="t">onbelay</title>
+  <!-- For dark backgrounds. Letters are strokes, so no font is needed. The l is a rope hanging from an anchor. -->
+  <g fill="none" stroke="#eef2f6" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="40" cy="90" r="30"/>
+    <path d="M88 120V60M88 85a25 25 0 0 1 50 0v35"/>
+    <path d="M160 24v96"/>
+    <circle cx="190" cy="90" r="30"/>
+    <path d="M234 90h60a30 30 0 1 0-8.8 21.2"/>
+    <circle cx="372" cy="90" r="30"/>
+    <path d="M402 60v60"/>
+    <path d="M424 60v35a25 25 0 0 0 50 0M474 60v65a25 25 0 0 1-25 25h-13"/>
+  </g>
+  <g fill="none">
+    <path d="M319 22v98" stroke="#f6b62b" stroke-width="11" stroke-linecap="round"/>
+    <path d="M319 30v84" stroke="#2f7fe0" stroke-width="11" stroke-dasharray="2.5 10.5"/>
+    <circle cx="319" cy="12" r="7" stroke="#9fb0c3" stroke-width="4"/>
+  </g>
+</svg>
