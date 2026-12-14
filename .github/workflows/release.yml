@@ -1,0 +1,31 @@
+name: release
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: make check
+        run: make check PY=python
+      - name: Tag matches kit.json
+        run: |
+          want="v$(python -c 'import json;print(json.load(open("kit.json"))["version"])')"
+          test "$want" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME != kit.json $want"; exit 1; }
+      - name: Release notes from CHANGELOG
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          awk -v v="$ver" '$0 ~ "^## \\[" v "\\]"{f=1;next} /^## \[/{f=0} f' CHANGELOG.md > notes.md
+          test -s notes.md || echo "See CHANGELOG.md" > notes.md
+      - name: Source archive
+        run: git archive --format=zip --prefix="onbelay-${GITHUB_REF_NAME}/" -o "onbelay-${GITHUB_REF_NAME}.zip" HEAD
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "onbelay-${GITHUB_REF_NAME}.zip" --title "onbelay $GITHUB_REF_NAME" --notes-file notes.md --verify-tag

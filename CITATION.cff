@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use onbelay in research or writing, please cite it."
+title: "onbelay: an unattended, gated work loop for coding agents"
+type: software
+authors:
+  - given-names: Ahmed Nasser
+    family-names: Ramadan
+    alias: bartawilly
+repository-code: "https://github.com/bartawilly/onbelay"
+license: MIT
+version: 0.1.0
+date-released: 2026-12-15
+keywords: [coding-agents, claude-code, codex, agent-skills, guardrails, autonomy]

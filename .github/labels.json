@@ -1,0 +1,17 @@
+[
+  {"name": "bug", "color": "d73a4a", "description": "Something does not work as documented"},
+  {"name": "guard", "color": "b60205", "description": "protect hook, provider packs, bypasses"},
+  {"name": "gates", "color": "e99695", "description": "doc-freshness, tier, receipt, budget, memory checks"},
+  {"name": "skills", "color": "5319e7", "description": "SKILL.md content"},
+  {"name": "agents", "color": "7057ff", "description": "Builder and reviewer agents"},
+  {"name": "autonomy", "color": "0e8a16", "description": "Ledger, cards, away mode, pause and resume"},
+  {"name": "install", "color": "1d76db", "description": "setup skill, manifests, install paths"},
+  {"name": "compatibility", "color": "0052cc", "description": "Support for a specific coding agent"},
+  {"name": "provider-pack", "color": "fbca04", "description": "New or changed protect pack"},
+  {"name": "documentation", "color": "0075ca", "description": "README and docs"},
+  {"name": "good first issue", "color": "7057ff", "description": "Small, well-scoped, a good start"},
+  {"name": "help wanted", "color": "008672", "description": "Extra attention is wanted"},
+  {"name": "question", "color": "d876e3", "description": "Use Discussions for open questions"},
+  {"name": "dependencies", "color": "0366d6", "description": "Dependency or action updates"},
+  {"name": "skip-changelog", "color": "ededed", "description": "Leave out of release notes"}
+]

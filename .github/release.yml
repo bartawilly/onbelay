@@ -1,0 +1,17 @@
+# Categories for GitHub's auto-generated release notes.
+changelog:
+  exclude:
+    labels: [skip-changelog]
+  categories:
+    - title: Guard and gates
+      labels: [guard, gates]
+    - title: Skills and agents
+      labels: [skills, agents]
+    - title: Install and agents support
+      labels: [install, compatibility]
+    - title: Fixes
+      labels: [bug]
+    - title: Docs
+      labels: [documentation]
+    - title: Other changes
+      labels: ["*"]

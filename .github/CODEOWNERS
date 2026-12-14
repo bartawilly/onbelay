@@ -1,0 +1,5 @@
+# Default reviewers for every change.
+* @bartawilly
+# The guard and its packs are security-sensitive: changes need an owner review.
+/scripts/protect.py @bartawilly
+/scripts/packs/ @bartawilly

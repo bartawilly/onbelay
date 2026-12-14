@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.gif binary
+*.png binary
+*.zip binary
+# Keep recordings, receipts and fixtures out of language stats.
+assets/** linguist-documentation
+docs/receipts/** linguist-documentation
+scripts/tests/cases/** linguist-vendored
+examples/** linguist-documentation
