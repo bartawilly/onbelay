@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Split</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 36rem; margin: 2rem auto; padding: 0 1rem; color: #1b1b1b; }
+  fieldset { border: 1px solid #ccc; border-radius: 6px; margin: 0 0 1rem; }
+  label { display: block; margin: .4rem 0; }
+  input, select, button { font: inherit; padding: .3rem .5rem; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #1a56db; outline-offset: 2px; }
+  #status { min-height: 1.5em; }
+  .error { color: #b00020; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: .25rem 0; border-bottom: 1px solid #eee; }
+  td.amount { text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<h1>Split</h1>
+<p>Share bills in a group. Amounts are stored as whole cents.</p>
+
+<fieldset id="create">
+  <legend>New group</legend>
+  <label>Name <input id="g-name" value="Flat 4"></label>
+  <label>Members, comma separated <input id="g-members" value="Ana, Ben, Cy"></label>
+  <button id="g-create">Create group</button>
+</fieldset>
+
+<fieldset id="bill" hidden>
+  <legend>Add a bill</legend>
+  <label>Paid by <select id="b-payer"></select></label>
+  <label>What <input id="b-desc" value="groceries"></label>
+  <label>Amount <input id="b-amount" inputmode="decimal" value="10.00"></label>
+  <button id="b-add">Add bill</button>
+</fieldset>
+
+<p id="status" role="status" aria-live="polite"></p>
+<table id="balances" hidden><tbody></tbody></table>
+
+<script>
+let group = null;
+const $ = (id) => document.getElementById(id);
+
+function say(text, isError) {
+  $("status").textContent = text;
+  $("status").className = isError ? "error" : "";
+}
+
+// Parse "12.34" into 1234 cents without floating point.
+function toCents(text) {
+  const m = /^\s*(\d+)(?:\.(\d{1,2}))?\s*$/.exec(text);
+  if (!m) return null;
+  return parseInt(m[1], 10) * 100 + parseInt((m[2] || "0").padEnd(2, "0"), 10);
+}
+
+function money(cents) {
+  const sign = cents < 0 ? "-" : "";
+  const abs = Math.abs(cents);
+  return sign + Math.floor(abs / 100) + "." + String(abs % 100).padStart(2, "0");
+}
+
+async function api(method, path, body) {
+  const headers = { "Content-Type": "application/json" };
+  if (group) headers["X-Group-Key"] = group.key;
+  const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+async function refresh() {
+  const data = await api("GET", "/api/groups/" + group.id + "/balances");
+  const rows = group.members.map((m) =>
+    "<tr><td>" + m.name.replace(/</g, "&lt;") + "</td><td class=amount>" + money(data.balances[m.id]) + "</td></tr>");
+  $("balances").tBodies[0].innerHTML = rows.join("");
+  $("balances").hidden = false;
+}
+
+$("g-create").onclick = async () => {
+  try {
+    const members = $("g-members").value.split(",").map((s) => s.trim()).filter(Boolean);
+    group = await api("POST", "/api/groups", { name: $("g-name").value, members });
+    $("b-payer").innerHTML = group.members.map((m) => "<option value=" + m.id + ">" + m.name.replace(/</g, "&lt;") + "</option>").join("");
+    $("bill").hidden = false;
+    say("Group created.");
+    await refresh();
+  } catch (e) { say(e.message, true); }
+};
+
+$("b-add").onclick = async () => {
+  const cents = toCents($("b-amount").value);
+  if (cents === null || cents <= 0) { say("Enter an amount like 12.50.", true); return; }
+  try {
+    say("Saving...");
+    await api("POST", "/api/groups/" + group.id + "/bills",
+      { payer_id: Number($("b-payer").value), description: $("b-desc").value, total_cents: cents });
+    say("Bill added.");
+    await refresh();
+  } catch (e) { say(e.message, true); }
+};
+</script>
+</body>
+</html>

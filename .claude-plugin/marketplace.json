@@ -1,0 +1,13 @@
+{
+  "name": "onbelay",
+  "owner": {
+    "name": "bartawilly"
+  },
+  "description": "Skills, gates and an away loop that help coding agents keep working unattended and stop at the calls a human makes.",
+  "plugins": [
+    {
+      "name": "onbelay",
+      "source": "./"
+    }
+  ]
+}

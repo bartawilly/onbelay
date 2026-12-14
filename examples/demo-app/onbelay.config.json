@@ -1,0 +1,1 @@
+{"version":1,"commands":{"test":"python3 -m unittest"},"tiers":{"floor":[{"glob":"migrations/**","tier":"DEEP"}]},"docs":{"map":[{"code":"split.py","docs":["docs/money.md"]}]}}

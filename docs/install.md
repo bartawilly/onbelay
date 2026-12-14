@@ -1,0 +1,80 @@
+# Install
+
+Two steps: add the kit to your agent, then run the `setup` skill inside your project. What each agent supports, and the receipt behind it, is in [`capabilities.json`](../capabilities.json). The steps below match [`receipts/2026-12-15-install.md`](receipts/2026-12-15-install.md), which ran them from a local path. Installs from the GitHub URL follow the same commands but have not been rehearsed yet.
+
+Requirements: Python 3.8 or newer and git. Nothing else is installed.
+
+## 1. Add the kit
+
+### Claude Code: plugin (skills, agents and hooks)
+
+```
+claude plugin marketplace add bartawilly/onbelay
+claude plugin install onbelay@onbelay
+```
+
+Inside a session, `/plugin marketplace add bartawilly/onbelay` then `/plugin install onbelay@onbelay` do the same. From a local clone, pass its path instead of `bartawilly/onbelay`. `claude plugin details onbelay@onbelay` should list 10 skills, 5 agents and 3 hooks.
+
+### Codex CLI: plugin (skills)
+
+```
+codex plugin marketplace add bartawilly/onbelay
+codex plugin add onbelay@onbelay
+```
+
+Codex reads the kit's `.claude-plugin/marketplace.json` and its `.codex-plugin/plugin.json`. Skills then appear as `onbelay:<name>`. Codex has no hooks for onbelay in v1, so the away loop is skill text plus the files; the git and CI gates still apply.
+
+### Any agent that reads `.agents/skills/`: skills only
+
+```
+npx skills add bartawilly/onbelay
+```
+
+This copies the 10 skills into `.agents/skills/` in the current project and links them for the agents it detects. It does not copy the gate scripts. Clone the kit once and point setup at it:
+
+```
+git clone https://github.com/bartawilly/onbelay ~/onbelay
+export ONBELAY_KIT=~/onbelay
+```
+
+Without npx, copying or symlinking the kit's `skills/*` folders into `.agents/skills/` works the same way; Codex was checked reading that folder.
+
+### Cursor
+
+Not verified. The Cursor CLI could not log in under a test home, so skill discovery was not observed. The skills-only route above is the likely path; please report what you see.
+
+## 2. Run setup in your project
+
+Ask your agent to run the `setup` skill (`/onbelay:setup` on Claude Code). It looks at the project, asks up to five questions with defaults, then runs:
+
+```
+python3 <kit>/skills/setup/apply.py apply --git-hooks --ci
+```
+
+| Flag | Adds |
+|---|---|
+| none | `onbelay.config.json` (only if absent), the managed block in `AGENTS.md`, an `@AGENTS.md` import in `CLAUDE.md`, and `.onbelay/` with the scripts in `bin/` |
+| `--git-hooks` | sets `core.hooksPath` to `.onbelay/hooks` (pre-commit and pre-push gates), unless another hooks path is set |
+| `--ci` | `.github/workflows/onbelay-gates.yml` |
+
+Running it again changes nothing. Run it again after upgrading the kit to refresh `.onbelay/bin/` and the block.
+
+Check the result:
+
+```
+python3 .onbelay/bin/validate.py config
+python3 .onbelay/bin/session-start.py --text
+```
+
+To see the gates work without touching your project, run `make prove` in the kit: seven scripted scenarios in a temp folder, about a second.
+
+## Remove
+
+```
+python3 <kit>/skills/setup/apply.py remove
+claude plugin uninstall onbelay@onbelay        # Claude Code
+codex plugin remove onbelay@onbelay            # Codex
+npx skills remove autonomy design-gate evidence grounding memory orchestration review-loop risk setup test-proof -y
+```
+
+`remove` takes out the blocks, `.onbelay/bin/`, `.onbelay/hooks/`, the hooks setting and the workflow file if you did not edit it, and restores files that existed before. It keeps `onbelay.config.json` and the state in `.onbelay/` (ledger, cards, memory); delete those by hand if you want no trace.

@@ -1,0 +1,9 @@
+{
+  "name": "onbelay",
+  "version": "0.1.0",
+  "description": "Skills, gates and an away loop that help coding agents keep working unattended and stop at the calls a human makes.",
+  "author": {
+    "name": "bartawilly"
+  },
+  "hooks": "./hooks/claude/hooks.json"
+}

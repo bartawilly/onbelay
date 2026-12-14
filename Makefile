@@ -8,6 +8,8 @@ check: test validate budget prove
 
 test:
 	$(PY) -B -m unittest discover -s scripts/tests -p 'test_*.py'
+	$(PY) -B -m unittest discover -s examples/prove -p 'test_*.py'
+	cd examples/demo-app && $(PY) -B -m unittest discover -s tests -p 'test_*.py'
 
 validate:
 	$(PY) -B scripts/validate.py kit

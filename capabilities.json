@@ -1,0 +1,11 @@
+[
+  {"agent": "Claude Code", "support": "B", "loop": "untested", "receipt": "docs/receipts/2026-12-15-install.md", "date": "2026-12-15",
+   "note": "plugin installed from a local path: skills, agents and hooks load. Support A waits on a receipt of a real away session; the loop has only run on scripted payloads (make prove)"},
+  {"agent": "Codex CLI", "support": "B", "loop": "untested", "receipt": "docs/receipts/2026-12-15-install.md", "date": "2026-12-15",
+   "note": "skills seen from .agents/skills and from the plugin install; no hooks, so no away loop"},
+  {"agent": "Cursor CLI", "support": "untested", "loop": "untested", "receipt": null, "date": "2026-12-15",
+   "note": "could not log in under a temp home, so skill discovery was not observed"},
+  {"agent": "Gemini CLI", "support": "untested", "loop": "untested", "receipt": null, "date": null, "note": "not installed here"},
+  {"agent": "OpenCode", "support": "untested", "loop": "untested", "receipt": null, "date": null, "note": "not installed here"},
+  {"agent": "GitHub Copilot", "support": "untested", "loop": "untested", "receipt": null, "date": null, "note": "not installed here"}
+]
