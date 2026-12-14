@@ -1,0 +1,8 @@
+{
+  "name": "onbelay",
+  "version": "0.1.0",
+  "owner": "bartawilly",
+  "url": "https://github.com/bartawilly/onbelay",
+  "description": "Skills, gates and an away loop that help coding agents keep working unattended and stop at the calls a human makes.",
+  "caps": {"skills": 10, "agents": 5, "scripts": 12, "always_loaded_bytes": 8192}
+}

@@ -1,0 +1,28 @@
+{
+  "name": "stripe",
+  "version": 1,
+  "triggers": ["stripe"],
+  "match": {
+    "argv0": ["stripe"],
+    "text": ["api\\.stripe\\.com", "\\.config/stripe"],
+    "mcp": ["mcp__*stripe*"]
+  },
+  "env": {
+    "extract": null,
+    "vars": ["STRIPE_API_KEY", "STRIPE_SECRET_KEY"],
+    "rules": [
+      {"is": "production", "any": ["(^|\\s)--live(\\s|=|$)", "\\b[sr]k_live_[0-9A-Za-z]"]},
+      {"is": "test", "any": ["\\b[sr]k_test_[0-9A-Za-z]"]},
+      {"is": "unknown", "any": ["(^|\\s)--api-key(\\s|=)", "(^|\\s)(-u|--user)(\\s|=)?\\S", "(?i)authorization:", "(?m)^STRIPE_[A-Z_]*KEY="]},
+      {"is": "test", "any": ["^stripe(\\s|$)"]}
+    ]
+  },
+  "read": [
+    "^stripe(\\s+-\\S+)*\\s+get(\\s|$)",
+    "^stripe(\\s+-\\S+)*\\s+[a-z_]+\\s+(list|retrieve|search)(\\s|$)",
+    "^curl\\b(?!.*\\s(-d|--data|--data-[a-z]+|--json|-F|--form|-T|--upload-file)(\\s|=|$))(?!.*\\s(-X|--request)(\\s+|=)?(?!GET\\b)[A-Za-z]+)"
+  ],
+  "secrets": ["^stripe(\\s+-\\S+)*\\s+config(\\s|$)", "\\.config/stripe"],
+  "deny": [],
+  "mcp_read": ["*__list_*", "*__retrieve_*", "*__search_*", "*__get_*", "*__fetch_*"]
+}

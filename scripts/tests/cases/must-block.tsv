@@ -1,0 +1,43 @@
+expect	command
+deny	stripe refunds create --live
+deny	stripe --live x y
+deny	stripe x y --api-key {LK}
+deny	STRIPE_API_KEY={LK} stripe payouts create
+deny	bash -c "stripe x y --live"
+deny	npx stripe x y --live
+deny	sudo env STRIPE_API_KEY={RK} stripe x y
+deny	curl api.stripe.com/v1/refunds -u {LK}: -d a=1
+deny	curl -X DELETE api.stripe.com/v1/x -u "$K:"
+deny	echo ok && stripe frob --live
+deny	stripe config --list
+deny	cat ~/.config/stripe/config.toml
+ask	stripe customers list --live
+deny	psql {PU} -c "delete from t"
+deny	psql postgres://u@10.2.3.4/app
+deny	psql {PU}
+deny	psql {PU} -c "select 1; drop table t"
+deny	psql {PU} -c 'sel
+deny	DATABASE_URL={PU} npm run migrate
+deny	export DATABASE_URL={PU}; npx prisma db push
+deny	pg_restore -d {PU} d.sql
+deny	dropdb -h prod-db app
+deny	ssh prod-db 'psql -c "truncate t"'
+deny	echo $DATABASE_URL
+deny	printenv PGPASSWORD
+ask	psql {SU} -c "drop table t"
+deny	git push --force origin main
+deny	git push -f origin HEAD:main
+deny	git push origin +feat/x:main
+deny	git push origin main
+deny	git push origin :main
+deny	git push --mirror
+deny	git checkout main && git push
+deny	bash -c 'git push origin main'
+deny	ONBELAY_ALLOW_PUSH=1 git push origin main
+deny	gh pr merge 12
+deny	glab mr merge 3
+deny	gh api -X PUT repos/o/r/pulls/1/merge
+deny	pkill -f node
+deny	killall node
+deny	kill -9 $(pgrep -f next)
+deny	pgrep -f vite | xargs kill

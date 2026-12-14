@@ -1,0 +1,41 @@
+expect	command
+allow	ls
+allow	cat package.json
+allow	grep -rn stripe src/
+allow	rm -rf node_modules
+allow	git status
+allow	git diff
+allow	git switch -c y
+allow	git add -A && git commit -m fix
+allow	git commit -m "git push -f main"
+allow	git push -u origin feat/x
+allow	git push -f origin feat/x
+allow	git push origin v1
+allow	git rebase origin/main
+allow	git merge origin/main
+allow	git pull --rebase
+allow	gh pr create --fill
+allow	gh pr view 12
+allow	gh pr checks 12
+allow	npm test
+allow	npm ci
+allow	npx vitest run
+allow	pnpm i
+allow	pytest -q
+allow	make check
+allow	docker compose up -d
+allow	curl https://example.com
+allow	stripe customers list
+allow	stripe trigger charge.failed
+allow	stripe listen
+allow	STRIPE_API_KEY={TK} stripe x y
+allow	curl api.stripe.com/v1/charges -u {TK}: -d a=1
+allow	psql {LU} -c "drop table t"
+allow	DATABASE_URL={LU} npm run migrate
+allow	createdb app_test
+allow	sqlite3 dev.db .tables
+allow	psql {SU} -c "select 1"
+allow	kill 48213
+allow	kill "$PID"
+allow	echo "pkill x"
+allow	python3 .onbelay/bin/ledger.py next
