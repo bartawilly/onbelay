@@ -3,8 +3,8 @@ export PYTHONDONTWRITEBYTECODE = 1
 
 .PHONY: check test validate budget prove facts
 
-## check: unit tests (every must-block and must-allow row, rename round trip), validate, budget, prove
-check: test validate budget prove
+## check: unit tests (every must-block and must-allow row, rename round trip), validate, budget, prove, README facts
+check: test validate budget prove facts
 
 test:
 	$(PY) -B -m unittest discover -s scripts/tests -p 'test_*.py'
