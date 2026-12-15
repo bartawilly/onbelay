@@ -5,7 +5,9 @@
   </picture>
 </p>
 
-<p align="center"><strong>Walk away. Your agents keep shipping, park the questions only you can answer, and leave the merge to you.</strong></p>
+<h3 align="center">Walk away. It's on belay.</h3>
+
+<p align="center">Your agents keep shipping, park the questions only you can answer, and leave the merge to you.</p>
 
 <p align="center">
   <a href="https://github.com/bartawilly/onbelay/actions/workflows/check.yml"><img alt="check" src="https://github.com/bartawilly/onbelay/actions/workflows/check.yml/badge.svg"></a>
@@ -16,9 +18,11 @@
 </p>
 
 <!-- hero-video:begin -->
-<p align="center"><img src="assets/hero.gif" alt="Crimp, the agent, climbs a wall of task tickets on a rope, lunges for a red PROD button and is held an inch short, then gives a sheepish thumbs-up." width="900"></p>
+
+https://github.com/user-attachments/assets/cfac4c94-3ad7-445c-9d31-1d3ad9eea6d9
+
 <!-- hero-video:end -->
-<p align="center"><sub>Drawn, not filmed. The stop at PROD is a rule from the test suite.</sub></p>
+<p align="center"><sub>38 seconds, drawn from one real unattended session (<a href="docs/receipts/2026-12-15-away-session.md">receipt</a>). The stop at PROD illustrates a tested rule; it did not happen in that session.</sub></p>
 
 onbelay is a small kit of skills, agents and gate scripts that you add to a repository, so coding agents can work through a list unattended and stop at the calls a human makes. It is for engineers who already use a coding agent and are tired of watching it.
 
@@ -44,16 +48,6 @@ Then, inside your project, ask the agent to **run the `setup` skill** (`/onbelay
 - Needs Python 3.8 or newer and git. Nothing else is installed.
 - `npx skills add` copies the skills but not the gate scripts. Clone the kit and point `ONBELAY_KIT` at it first: see [docs/install.md](docs/install.md).
 - The Claude Code and `npx skills` commands were run against this GitHub URL ([receipt](docs/receipts/2026-12-15-url-install.md)); setup and Codex were run from a local path ([receipt](docs/receipts/2026-12-15-install.md)).
-
-## Watch one unattended session (38 s)
-
-<!-- session-video:begin -->
-
-https://github.com/user-attachments/assets/cfac4c94-3ad7-445c-9d31-1d3ad9eea6d9
-
-<!-- session-video:end -->
-
-Its figures come from one real session on the demo app: [the receipt](docs/receipts/2026-12-15-away-session.md). The moment where a production write is stopped is an illustration of a tested rule; it did not happen in that session.
 
 ## Why
 
@@ -185,6 +179,9 @@ Generated from [`capabilities.json`](capabilities.json). A row changes only when
 `A` means skills, agents, hooks and the away loop, with a receipt from a real session. `B` means skills, the `AGENTS.md` block, and the git and CI gates. `C` means skills only. `untested` means nobody has run it yet: if you do, please [open an issue](https://github.com/bartawilly/onbelay/issues/new/choose) with what you saw.
 
 ## Proof
+
+<p align="center"><img src="assets/hero.gif" alt="Crimp, the agent, climbs a wall of task tickets on a rope, lunges for a red PROD button and is held an inch short, then gives a sheepish thumbs-up." width="720"></p>
+<p align="center"><sub>An illustration of a tested rule: the guard refuses the production write before it runs. The tests below are the proof.</sub></p>
 
 `make prove` copies the demo app to a temp folder with a temp home, runs the setup script, and feeds fixed payloads to the real gate scripts. No model and no API key are involved. The output, pasted:
 
