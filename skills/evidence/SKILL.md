@@ -26,7 +26,7 @@ Words that need output beside them: done, fixed, passes, verified, works, no reg
 
 ## Receipt format
 
-A builder's report opens with the commit it stands on:
+This format is for reports between agents and for receipts: a builder's report to its lead, a PR body, a receipt file. It opens with the commit it stands on:
 
 ```
 HEAD: <40-hex from git rev-parse HEAD>
@@ -42,6 +42,10 @@ Then: what changed (paths), what was not done and why, docs updated, one `LESSON
 
 `python3 .onbelay/bin/receipt-check.py --head REPORT.md` fails when line 1 is not a `HEAD:` id, or when any hex id in the file does not resolve with `git cat-file -e`. CI runs it on the PR body.
 
+### To a person
+
+A reply to a person never opens with `HEAD:`, and carries no gate table unless they ask for one. Say what changed for someone using the product, then the proof in plain words: "tests pass, 42 ran", the branch, "commit `d154570`" (the first 7 characters). The claim rules still hold: every number and id is copied from output of this session.
+
 ## Before you send
 
 - [ ] Every number and id in the report was copied from output.
@@ -49,3 +53,4 @@ Then: what changed (paths), what was not done and why, docs updated, one `LESSON
 - [ ] Searches name their scope.
 - [ ] Inherited claims are marked checked or unchecked.
 - [ ] Gaps come before successes.
+- [ ] A reply to a person opens with what changed, in plain words, not with `HEAD:`.

@@ -43,6 +43,6 @@
   },
   "away": {
     "max_continues": 25,
-    "max_minutes": 480
+    "max_minutes": 120
   }
 }

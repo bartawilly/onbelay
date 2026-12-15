@@ -24,7 +24,7 @@ codex plugin marketplace add bartawilly/onbelay
 codex plugin add onbelay@onbelay
 ```
 
-Codex reads the kit's `.claude-plugin/marketplace.json` and its `.codex-plugin/plugin.json`. Skills then appear as `onbelay:<name>`. Codex has no hooks for onbelay in v1, so the away loop is skill text plus the files; the git and CI gates still apply.
+Codex reads the kit's `.claude-plugin/marketplace.json` and its `.codex-plugin/plugin.json`. Skills then appear as `onbelay:<name>`. Codex has no hooks for onbelay in v1, so an unattended run is skill text plus the files; the git and CI gates still apply.
 
 ### Any agent that reads `.agents/skills/`: skills only
 
@@ -47,7 +47,7 @@ Not verified. The Cursor CLI could not log in under a test home, so skill discov
 
 ## 2. Run setup in your project
 
-Until this step has run, onbelay does nothing in the project: the guard allows every command and the away loop never holds a session, because both switch on only where `onbelay.config.json` exists. A config that exists but is broken does the opposite: the guard refuses every shell call until it is fixed. Away mode will not arm without a config.
+Until this step has run, onbelay does nothing in the project: the guard allows every command and the away loop never holds a session, because both switch on only where `onbelay.config.json` exists. A config that exists but is broken does the opposite: the guard refuses every shell call until it is fixed. An unattended run will not start without a config.
 
 Open your agent in the project and say "set up onbelay in this project" (or type `/onbelay:setup` on Claude Code). It looks at the project, shows what it would set up in plain words, and asks once: "OK, or what should change?" Then it runs:
 
@@ -72,7 +72,7 @@ python3 .onbelay/bin/session-start.py --text
 
 To see the gates work without touching your project, run `make prove` in the kit: seven scripted scenarios in a temp folder, about a second.
 
-Next: [give it work in your own words and start a run](getting-started.md#3-give-it-work). You do not type ledger commands: you describe the work and the agent adds it.
+Next: [give it work in your own words and start a run](getting-started.md#3-give-it-work), or [try it on one job first](getting-started.md#try-it-on-one-job-first). You do not type commands: you describe the work and the agent adds it to its list. Before a first unattended run, read [leaving without permission prompts](getting-started.md#leaving-without-permission-prompts).
 
 ## Remove
 
@@ -85,4 +85,4 @@ codex plugin remove onbelay@onbelay            # Codex
 npx skills remove autonomy design-gate evidence grounding memory orchestration review-loop risk setup test-proof -y
 ```
 
-`remove` takes out the blocks, `.onbelay/bin/`, the installed hooks, the hooks setting and the workflow file if you did not edit it, and restores files that existed before. It keeps `onbelay.config.json` and the state in `.onbelay/` (ledger, cards, memory); delete those by hand if you want no trace.
+`remove` takes out the blocks, `.onbelay/bin/`, the installed hooks, the hooks setting and the workflow file if you did not edit it, and restores files that existed before. It keeps `onbelay.config.json` and the state in `.onbelay/` (the list, the questions, memory); delete those by hand if you want no trace.

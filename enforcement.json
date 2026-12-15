@@ -22,5 +22,8 @@
   {"rule": "DEEP work gets a design doc and at most 5 invariant proofs", "level": "prose", "by": "skills/risk"},
   {"rule": "UI changes pass the design walk on the PR's own preview", "level": "prose", "by": "skills/design-gate"},
   {"rule": "One writer per worktree; at most 3 lanes per lead", "level": "prose", "by": "skills/orchestration"},
-  {"rule": "Status is answered from the ledger, cards and STATE.md, never from memory", "level": "prose", "by": "skills/autonomy"}
+  {"rule": "Status is answered from the ledger, cards and STATE.md, never from memory", "level": "prose", "by": "skills/autonomy"},
+  {"rule": "The human talks; the agent adds the work to the list and runs the commands itself", "level": "prose", "by": "skills/autonomy"},
+  {"rule": "Work the agent finds itself is listed as a suggestion and not built until the human says so", "level": "prose", "by": "skills/autonomy, ledger.py add --suggested"},
+  {"rule": "The agent speaks to people in plain words; ids only in parentheses", "level": "prose", "by": "skills/autonomy, skills/evidence"}
 ]
