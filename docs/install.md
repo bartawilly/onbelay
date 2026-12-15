@@ -1,6 +1,6 @@
 # Install
 
-Two steps: add the kit to your agent, then run the `setup` skill inside your project. What each agent supports, and the receipt behind it, is in [`capabilities.json`](../capabilities.json). The steps below match [`receipts/2026-12-15-install.md`](receipts/2026-12-15-install.md), which ran them from a local path. Installs from the GitHub URL follow the same commands but have not been rehearsed yet.
+Two steps: add the kit to your agent, then run the `setup` skill inside your project. What each agent supports, and the receipt behind it, is in [`capabilities.json`](../capabilities.json). The steps below match [`receipts/2026-12-15-install.md`](receipts/2026-12-15-install.md), which ran them from a local path; [`receipts/2026-12-15-url-install.md`](receipts/2026-12-15-url-install.md) ran the Claude Code and `npx skills` installs against the GitHub URL.
 
 Requirements: Python 3.8 or newer and git. Nothing else is installed.
 

@@ -217,7 +217,7 @@ Real scripts, scripted calls, no model in the loop. Recorded from [assets/tapes/
 - **Agent hooks are Claude Code only in this version.** That covers the guard, the Stop-hook loop and the session-start brief. On other agents the enforced rules are the git hooks and the CI checks.
 - **One real away session so far.** One agent, one small app, one run. The guard refusals shown under Proof come from scripted calls, not from that session.
 - **Advised rules are advice.** Red test first, receipts in reports and the review loop depend on the agent following the skill text. The table above says which rules those are.
-- **Untested agents.** Cursor, Gemini CLI, OpenCode and GitHub Copilot are listed as `untested`, and installs from the GitHub URL have not been rehearsed.
+- **Untested agents.** Cursor, Gemini CLI, OpenCode and GitHub Copilot are listed as `untested`; the Codex install from the GitHub URL has not been rehearsed.
 - **Python 3.8** is the stated floor: the full `make check` passes on 3.8.20 and 3.15, and CI runs 3.8 and 3.12.
 - **A human merges, always.** There is no delegated merge in this version. Windows means WSL.
 - **No benchmark.** Nothing here measures how much faster or safer your agents get. `make prove` shows that the gates refuse what they say they refuse.

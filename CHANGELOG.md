@@ -4,6 +4,10 @@ All notable changes to onbelay are recorded here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- Receipt for installing from the GitHub URL with Claude Code and `npx skills` (`docs/receipts/2026-12-15-url-install.md`).
+
 ## [0.1.0] - 2026-12-15
 
 First release. What each agent supports, and the receipt behind it, is in `capabilities.json`.
