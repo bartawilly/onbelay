@@ -28,7 +28,7 @@ onbelay is a harness you add to a repository so coding agents can work through a
 
 ## Quick start
 
-From nothing to a first unattended run in six steps. [Getting started](docs/getting-started.md) is the long version, with what each step prints and what to do when it does not.
+You talk to your agent in your own words; it runs onbelay's commands for you. Six steps from nothing to a first unattended run. [Getting started](docs/getting-started.md) is the long version, with what the agent runs at each step and what to do when something is off.
 
 **1. Install.** Once per machine. Needs Python 3.8 or newer and git; nothing else is installed.
 
@@ -49,33 +49,39 @@ npx skills add bartawilly/onbelay
 - `npx skills add` copies the skills but not the gate scripts. Clone the kit and point `ONBELAY_KIT` at it first: see the [install guide](docs/install.md).
 - The Claude Code and `npx skills` commands were run against this GitHub URL ([receipt](docs/receipts/2026-12-15-url-install.md)); setup and Codex were run from a local path ([receipt](docs/receipts/2026-12-15-install.md)).
 
-**2. Switch it on in one project.** Open your agent in the project and type:
+**2. Set it up in one project.** Open your agent in the project and say:
 
 ```
-/onbelay:setup
+Set up onbelay in this project.
 ```
 
-On another agent, ask it to "run the onbelay setup skill". It looks at the project and asks a few questions with defaults: your test commands, which paths are risky, which database hosts are production, whether to add git hooks and a CI workflow. Then it writes `onbelay.config.json`, a short block in `AGENTS.md` and the `.onbelay/` folder. Running it again changes nothing, and it can be [removed](#uninstall).
+On Claude Code, `/onbelay:setup` does the same. The agent looks at the project and asks a few questions with defaults: your test commands, which paths are risky, which database hosts are production, whether to add git hooks and a CI workflow. Then it writes `onbelay.config.json`, a short block in `AGENTS.md` and the `.onbelay/` folder. Running it again changes nothing, and it can be [removed](#uninstall).
 
 **Setup is what switches onbelay on.** In a project without `onbelay.config.json` the guard and the away loop do nothing, so installing the plugin never changes how your other repositories behave, and away mode refuses to start there.
 
-**3. Give it work.** One line per item, each with a tier (`LIGHT`, `UI`, `STANDARD` or `DEEP`: [what they mean](#how-one-change-moves)):
+**3. Give it work, in your own words.** Any of these is enough:
 
 ```
-python3 .onbelay/bin/ledger.py add "Reject blank member names" --tier STANDARD
-python3 .onbelay/bin/ledger.py add "Document the balances endpoint" --tier LIGHT
-python3 .onbelay/bin/ledger.py list
+Add login with email and password.
 ```
 
-Or describe the work to the agent and ask it to add the items. They are taken top to bottom. If your work is in Jira, ClickUp, Linear or GitHub Issues, see [Start from your tracker](#start-from-your-tracker).
-
-**4. Walk away.**
-
 ```
-/onbelay:autonomy away
+Integrate Stripe checkout for the Pro plan.
 ```
 
-The agent arms the loop and starts the first ready item. It goes on until the list is done, a cap in the `away` section of the config is reached, or it stops making progress.
+```
+Here are 6 Jira tickets: <links, keys or pasted text>. Work through them.
+```
+
+The agent splits what you said into items, sizes each one (`LIGHT`, `UI`, `STANDARD` or `DEEP`: [what the tiers mean](#how-one-change-moves)) from the files it will touch, puts them on its one work list (the ledger) and tells you the list before it starts. You never type a ledger command. More on tickets and bare links: [Start from your tracker](#start-from-your-tracker).
+
+**4. Walk away.** Say:
+
+```
+I'm heading out, keep going.
+```
+
+On Claude Code, `/onbelay:autonomy away` does the same. The agent arms the loop and takes the first ready item. It goes on until the list is done, a cap in the `away` section of the config is reached, or it stops making progress. To cap one run, say it: "keep going, two hours at most".
 
 **Unattended means no permission prompts.** If the agent stops to ask whether it may run a command, the run waits for you. The recorded session ran Claude Code headless with its tools allowed up front:
 
@@ -88,20 +94,37 @@ claude -p "Run /onbelay:autonomy away and work the ledger until it is done." \
 
 That allow-list lets the agent run any shell command, judged by the guard; the guard is a seatbelt, so use a repository you can reset and a credential that cannot write to production. In an interactive session, `/permissions` sets the same allow rules.
 
-**5. Come back.**
+**5. Come back.** Say:
 
 ```
-/onbelay:autonomy back
+I'm back, what happened?
 ```
 
-It prints the brief: what was built, with a commit id for each item; which questions wait for you; which branches are ready to merge; what was not started. A loop that ended on its own has already saved it as `.onbelay/AWAY-BRIEF.md`.
+On Claude Code, `/onbelay:autonomy back` does the same. The agent tells you what was built, with a commit id for each item; which questions wait for you; which branches are ready to merge; what was not started. A loop that ended on its own has already saved that brief as `.onbelay/AWAY-BRIEF.md`.
 
-**6. Answer, review, merge.** Each question is a card in `.onbelay/questions/open/`. Write your answer under `## Answer`, or tell the agent, then run `python3 .onbelay/bin/ledger.py card close Q-0001` to free the item it blocked. Review the branches and merge them yourself: agents do not merge.
+**6. Answer, review, merge.** Answer its questions in the chat ("Q-0001: go with option B"). The agent writes your words on the question card and closes it, which frees the item that waited. Review the branches and merge them yourself: agents do not merge.
+
+What a session looks like (an illustration of the steps above, not a recording):
+
+> **You:** Add login with email and password.
+>
+> **Agent:** adds three items to the list (the users table, the sign-in code, the form), tells you each one's tier and order, and starts the first.
+
+> **You:** I'm heading out, keep going.
+>
+> **Agent:** arms away mode and works down the list; a question about password rules becomes a card, and the next item goes ahead.
+
+> **You:** I'm back, what happened?
+>
+> **Agent:** reads you the brief: two items built with their commit ids, one question for you, two branches ready to merge.
+
+The agent picks these phrases up from skill text it is asked to follow, and that route has not been recorded in a session yet. If yours misses one, the slash commands under [Everyday use](#everyday-use) are the sure route on Claude Code.
 
 Want to watch a run before trusting it with your code? [Try it on the demo app first](docs/getting-started.md#try-it-on-the-demo-app-first).
 
 ## What you get
 
+- **You talk; the agent runs the plumbing.** You describe work, say you are leaving and ask what happened. The agent keeps the ledger, the question cards and the away loop.
 - **Checks sized to risk.** The paths a change touches set a minimum [tier](#how-one-change-moves): a copy fix gets a light read, money and migrations get a design review and real-database tests, and CI fails a PR that claims less.
 - **A guard on production.** In a repository that ran setup, a guard hook refuses the production writes, protected pushes and PR merges it recognises. It is a seatbelt, not a sandbox: see [what it does not follow](docs/guard.md#what-it-does-not-follow).
 - **"Done" backed by a commit.** A report that names a commit has to name one that exists, and a claim has to carry the output that backs it.
@@ -114,47 +137,58 @@ Every rule says what checks it: CI, a git hook, an agent hook (Claude Code in th
 
 ## Everyday use
 
-| To | Type |
+| Say | Or type (Claude Code) | What happens |
+|---|---|---|
+| "Add login with email and password", "fix this" with a screenshot or a stack trace, a ticket link or key | - | The agent adds the work to the list, tells you the list and starts |
+| "I'm heading out, keep going" | `/onbelay:autonomy away` | An unattended run starts |
+| "I'm back, what happened?" | `/onbelay:autonomy back` | The run ends and you get the brief |
+| "Where are we?" | `/onbelay:autonomy status` | An answer read from the ledger, the cards and `STATE.md` |
+| "Also do X", "do Y first", "drop that one" | - | The list changes; the rest carries on |
+| "Q-0001: go with option B" | - | Your answer goes on the card and the item it blocked is freed |
+| "Stop for now" | `/onbelay:autonomy pause` | The agent writes down where it is, and tells you what is done and what is left |
+| "Pick up where we left off" | `/onbelay:autonomy resume` | A later session reads those files and carries on |
+| "Set up onbelay again" (after upgrading the kit) | `/onbelay:setup` | The scripts and the `AGENTS.md` block are refreshed |
+| "Remove onbelay from this project" | - | See [Uninstall](#uninstall) |
+
+Any agent that loaded the skills can take the phrases; no hook runs outside Claude Code, so there the loop is the agent following the skill. The ledger, the cards and the brief are local files that git ignores.
+
+<details>
+<summary>What the agent runs for you</summary>
+
+You do not need these. They are here so you can see what happens, or do a step by hand. Run from the project root.
+
+| Step | Command |
 |---|---|
-| Start an unattended run | `/onbelay:autonomy away` |
-| End it and see the brief | `/onbelay:autonomy back` |
-| Ask where things stand | `/onbelay:autonomy status` |
-| Stop for now, then pick up in a later session | `/onbelay:autonomy pause`, `/onbelay:autonomy resume` |
+| Size an item from the paths it will touch | `python3 .onbelay/bin/tier.py floor --files-from FILE` |
 | Add an item | `python3 .onbelay/bin/ledger.py add "TITLE" --tier TIER [--deps L-001,L-002]` |
 | See the list, or the next item | `python3 .onbelay/bin/ledger.py list`, `python3 .onbelay/bin/ledger.py next` |
+| Park a question on an item | `python3 .onbelay/bin/ledger.py card new --blocks L-001 --kind scope --title "QUESTION"` |
 | Close an answered question | `python3 .onbelay/bin/ledger.py card close Q-0001` |
+| Start and end an unattended run | `python3 .onbelay/bin/keep-going.py arm [--max-minutes M]`, `python3 .onbelay/bin/keep-going.py disarm` |
+| Print the brief | `python3 .onbelay/bin/keep-going.py brief` |
 | Check the ledger and the config | `python3 .onbelay/bin/ledger.py check`, `python3 .onbelay/bin/validate.py config` |
-| Refresh after upgrading the kit | `/onbelay:setup` |
-| Remove onbelay from the project | [Uninstall](#uninstall) |
 
-The slash commands belong to Claude Code. On another agent, ask for the same verb in words ("use the onbelay autonomy skill: away"); no hook runs there, so the loop is the agent following the skill. The ledger, the cards and the brief are local files that git ignores. There is no remove command for an item: edit `.onbelay/ledger.md`, then run `ledger.py check`.
+No command removes or reorders an item: the agent edits `.onbelay/ledger.md` (one line per item, worked top to bottom), then runs `ledger.py check`. [Getting started](docs/getting-started.md#what-the-agent-runs-for-you) has the same list with notes.
+
+</details>
 
 ## Start from your tracker
 
-Jira, ClickUp, Linear, GitHub Issues: onbelay has no sync with any of them and never writes to them on its own. The ledger is a plain file, so the agent fills it from your tickets.
+Jira, ClickUp, Linear, GitHub Issues: onbelay has no sync with any of them and never writes to them on its own. The agent reads your tickets and puts them on its list.
 
-1. **Give the agent your tickets.** Connect your tracker's connector to the agent, or paste the tickets into the chat.
-2. **Turn them into ledger items.** Paste this, with your board or filter filled in:
+1. **Let the agent see the tickets.** Connect your tracker's connector to the agent, or paste the tickets into the chat. A bare link or a key such as `ABC-123` is enough when the agent can open it. When it cannot, it tells you in one line and asks you to paste the ticket or connect the tracker; it does not guess from a URL.
+2. **Say what to take.** For example:
 
    ```
-   Read my open tickets in <board or filter>: at most 10, smallest first.
-   Add each one to the onbelay ledger:
-     python3 .onbelay/bin/ledger.py add "<KEY> <title>" --tier <TIER> [--deps <L-ids>]
-   Rules:
-   - Start the title with the ticket key. No " | " in a title.
-   - TIER is LIGHT, UI, STANDARD or DEEP. Judge it from the paths the ticket will
-     touch and tiers.floor in onbelay.config.json. When unsure, take the higher one.
-   - If a ticket needs another one first, add that one first and pass its id in --deps.
-   - Do not guess what a vague ticket means. Add it, then park the question:
-     python3 .onbelay/bin/ledger.py card new --blocks <L-id> --kind scope --title "<the question>"
-   - Do not start any work. When you are done, show me:
-     python3 .onbelay/bin/ledger.py list
+   Take my open tickets on the Payments board, at most 10, smallest first.
+   Show me the list before you start. If a ticket is vague, ask me instead of guessing.
    ```
 
-3. **Read the list, then walk away:** `/onbelay:autonomy away`. A vague ticket shows as `blocked` with a card: it waits for you and the rest goes ahead.
-4. **Report back.** When you return, ask the agent to comment on each ticket with its branch and commit id. The tracker changes only when you ask; moving tickets to done is yours, after the merge.
+   The agent adds one item per ticket, with the ticket key at the start of its title, a tier from the files it will touch, and the order the tickets depend on each other. A vague ticket is added with a question card and waits for you; the rest goes ahead. For a board or filter with more than about ten tickets, it tells you the count and waits for a yes.
+3. **Read the list, then leave:** "Looks right. I'm heading out, keep going."
+4. **Report back.** When you return: "Comment on each ticket with its branch and commit id. Change no status." The tracker changes only when you ask; moving tickets to done is yours, after the merge.
 
-The prompt for step 4, and what to pick for a first run (how many tickets, which repository, what the one recorded session cost), are in [Getting started](docs/getting-started.md#start-from-your-tracker).
+What to pick for a first run (how many tickets, which repository, what the one recorded session cost) is in [Getting started](docs/getting-started.md#start-from-your-tracker).
 
 ## How one change moves
 
@@ -221,6 +255,7 @@ Real scripts, scripted calls, no model in the loop. Recorded from [assets/tapes/
 - **Agent hooks are Claude Code only in this version.** That covers the guard, the Stop-hook loop and the session-start brief. On other agents the enforced rules are the git hooks and the CI checks.
 - **One real away session so far.** One agent, one small app, one run. The guard refusals shown under Proof come from scripted calls, not from that session.
 - **Advised rules are advice.** Red test first, receipts in reports and the review loop depend on the agent following the skill text. [Enforced vs advised](#enforced-vs-advised) says which rules those are.
+- **Plain words are advised too.** Whether "I'm heading out" arms away mode, or a pasted ticket lands on the ledger, depends on the agent following the skill text. No session of that is on record yet; the recorded one started from the slash command.
 - **Untested agents.** Cursor, Gemini CLI, OpenCode and GitHub Copilot are listed as `untested`; the Codex install from the GitHub URL has not been rehearsed.
 - **Python 3.8** is the stated floor: the full `make check` passes on 3.8.20 and 3.15, and CI runs 3.8 and 3.12.
 - **A human merges, always.** Builders hold at READY-TO-PUSH and the guard refuses the merge commands it recognises. Delegated merge is on the [roadmap](docs/roadmap.md). Windows means WSL.
@@ -264,10 +299,10 @@ Measured from the tree by `make facts`, which fails when this table and the tree
 <!-- facts:inside -->
 | Part | Count | Cap | Bytes |
 |---|---:|---:|---:|
-| Skills (`skills/*/SKILL.md`) | 10 | 10 | 33,432 |
+| Skills (`skills/*/SKILL.md`) | 10 | 10 | 36,645 |
 | Agents (`agents/*.md`) | 5 | 5 | 7,774 |
 | Scripts (`scripts/*.py`, shared `_lib.py` not counted) | 12 | 12 | 191,332 |
-| Always loaded (AGENTS block 1,500 + descriptions 2,638 + session-start cap 1,536) | - | 8,192 | 5,674 |
+| Always loaded (AGENTS block 1,854 + descriptions 2,750 + session-start cap 1,536) | - | 8,192 | 6,140 |
 <!-- /facts -->
 
 - **Skills:** `grounding`, `autonomy`, `evidence`, `orchestration`, `review-loop`, `test-proof`, `design-gate`, `risk`, `memory`, `setup`.
@@ -308,6 +343,9 @@ onbelay works with none of these installed and vendors none of them. The `setup`
 Distilled from a production multi-agent setup; rewritten for any stack.
 
 ## FAQ
+
+**Do I have to learn the commands?**
+No. You describe the work, say when you leave and ask what happened; the agent runs the scripts. The commands are listed under [Everyday use](#everyday-use) for when you want to look.
 
 **How is it different from qq?**
 [qq](https://github.com/bartawilly/qq) is a question queue on its own. onbelay is the rest of the working method: tiers, the guard, receipts, doc checks, the review loop and the away loop. Its own question cards are plain files, and qq is one of the companions `setup` offers.

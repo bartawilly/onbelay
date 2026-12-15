@@ -20,6 +20,7 @@ Why: most wasted work starts from a wrong picture of the task, not from bad code
 
 | Rule | Why |
 |---|---|
+| Work the human hands you (a task, a list, a ticket link) goes on the one ledger before you start it, even a single task (only where `onbelay.config.json` exists). You add it, they never type the command: `autonomy`, Taking in work. An item you were dispatched to build already has its line. | Work on no list has no receipt, no place in the brief and nothing to resume from. |
 | Make engineering choices yourself and record the reason. | The human's attention is for calls only they can make. |
 | Business, money, scope and permission questions become a card; then carry on with other work. | One open question should cost one item, not the session. |
 | Write the test first and watch it fail. | A test that never failed proves nothing. |
@@ -82,6 +83,7 @@ Anything else: decide, write down why, move on.
 | Need | Load | If the companion is missing |
 |---|---|---|
 | any task | grounding | n/a |
+| the human hands you work, leaves, returns or changes the plan | autonomy | n/a |
 | about to stop, ask or wait | autonomy | n/a |
 | about to claim done | evidence | n/a |
 | dispatching or accepting agents | orchestration | n/a |

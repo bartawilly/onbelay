@@ -4,7 +4,7 @@ Two steps: add the kit to your agent, then run the `setup` skill inside your pro
 
 Requirements: Python 3.8 or newer and git. Nothing else is installed.
 
-This page covers installing and removing. For the whole path, from install to a first unattended run and the commands you use every day, see [Getting started](getting-started.md).
+This page covers installing and removing. For the whole path, from install to a first unattended run and what you say to the agent day to day, see [Getting started](getting-started.md).
 
 ## 1. Add the kit
 
@@ -49,7 +49,7 @@ Not verified. The Cursor CLI could not log in under a test home, so skill discov
 
 Until this step has run, onbelay does nothing in the project: the guard allows every command and the away loop never holds a session, because both switch on only where `onbelay.config.json` exists. A config that exists but is broken does the opposite: the guard refuses every shell call until it is fixed. Away mode will not arm without a config.
 
-Ask your agent to run the `setup` skill (`/onbelay:setup` on Claude Code). It looks at the project, asks up to five questions with defaults, then runs:
+Open your agent in the project and say "set up onbelay in this project" (or type `/onbelay:setup` on Claude Code). It looks at the project, asks up to five questions with defaults, then runs:
 
 ```
 python3 <kit>/skills/setup/apply.py apply --git-hooks --ci
@@ -61,9 +61,9 @@ python3 <kit>/skills/setup/apply.py apply --git-hooks --ci
 | `--git-hooks` | sets `core.hooksPath` to `.onbelay/hooks` (pre-commit and pre-push gates). Hooks that ran before, in `.git/hooks` or another hooks path, still run first. It refuses if a hook it cannot chain would stop running; husky 9 and git-lfs installs always hit this. `remove` restores the old setting |
 | `--ci` | `.github/workflows/onbelay-gates.yml` |
 
-Running it again changes nothing. Run it again after upgrading the kit to refresh `.onbelay/bin/` and the block.
+Running it again changes nothing. After upgrading the kit, say "set up onbelay again" to refresh `.onbelay/bin/` and the block.
 
-Check the result:
+The agent checks the result and shows you the output of:
 
 ```
 python3 .onbelay/bin/validate.py config
@@ -72,9 +72,11 @@ python3 .onbelay/bin/session-start.py --text
 
 To see the gates work without touching your project, run `make prove` in the kit: seven scripted scenarios in a temp folder, about a second.
 
-Next: [fill the ledger and start a run](getting-started.md#3-fill-the-ledger).
+Next: [give it work in your own words and start a run](getting-started.md#3-give-it-work). You do not type ledger commands: you describe the work and the agent adds it.
 
 ## Remove
+
+Say "remove onbelay from this project", or run the first line yourself. The other lines take the kit off your machine.
 
 ```
 python3 <kit>/skills/setup/apply.py remove
