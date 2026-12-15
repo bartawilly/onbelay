@@ -2,6 +2,7 @@
 import codecs
 import copy
 import datetime
+import difflib
 import glob as globmod
 import hashlib
 import json
@@ -38,7 +39,7 @@ DEFAULTS = {
     "model_aliases": {"fast": "haiku", "balanced": "sonnet", "strong": "opus"},
     "docs": {"map": []},
     "protect": {
-        "packs": ["stripe", "database-url", "git-protected", "process"],
+        "packs": ["stripe", "database-url", "git-protected", "process", "infra"],
         "extra_packs": [],
         "hosts": {"local": [], "staging": [], "production": []},
         "mcp_env": {},
@@ -128,14 +129,27 @@ def emit_json(obj):
     sys.stdout.flush()
 
 
-# ---------- globs: * is one path segment, ** is any depth ----------
+# ---------- globs: * is one path segment, ** is any depth, a trailing / is the whole folder ----------
 
 _GLOB_CACHE = {}
+
+
+def glob_normal(pattern):
+    """`dir/` means everything under dir; a leading ./ or / is the project root."""
+    out = pattern
+    while out.startswith("./"):
+        out = out[2:]
+    out = out.lstrip("/")
+    if out.endswith("/"):
+        out += "**"
+    return out
 
 
 def glob_regex(pattern):
     if pattern in _GLOB_CACHE:
         return _GLOB_CACHE[pattern]
+    key = pattern
+    pattern = glob_normal(pattern)
     out = []
     i, n = 0, len(pattern)
     while i < n:
@@ -156,7 +170,7 @@ def glob_regex(pattern):
             out.append(re.escape(ch))
             i += 1
     rx = re.compile("^" + "".join(out) + "$")
-    _GLOB_CACHE[pattern] = rx
+    _GLOB_CACHE[key] = rx
     return rx
 
 
@@ -165,6 +179,67 @@ def glob_match(pattern, path):
     if path.startswith("./"):
         path = path[2:]
     return bool(glob_regex(pattern).match(path))
+
+
+def project_files(root):
+    """Paths git sees under root (tracked, plus untracked ones not ignored); None outside git."""
+    try:
+        proc = subprocess.run(["git", "-C", root, "ls-files", "-z", "--cached", "--others",
+                               "--exclude-standard"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError:
+        return None
+    if proc.returncode != 0:
+        return None
+    names = proc.stdout.decode("utf-8", "surrogateescape").split("\0")
+    return sorted(set(n for n in names if n))
+
+
+def _wider(glob):
+    """The whole-folder form of a glob that may have meant one: lib/auth/* or app/api -> .../**."""
+    if glob.endswith("/*"):
+        return glob + "*"
+    last = glob.rstrip("/").rsplit("/", 1)[-1]
+    if glob and not glob.endswith("/") and not any(ch in last for ch in "*?[."):
+        return glob + "/**"
+    return None
+
+
+def glob_report(config, files):
+    """One row per tiers.floor glob and docs.map code glob: how many files match, a sample file
+    and the tier tier.py gives that sample. config is merged over DEFAULTS."""
+    rows = []
+    entries = [("tiers.floor[%d]" % i, r.get("glob", ""), r.get("tier"))
+               for i, r in enumerate(config["tiers"].get("floor", []))]
+    entries += [("docs.map[%d].code" % i, e.get("code", ""), None)
+                for i, e in enumerate(config.get("docs", {}).get("map", []))]
+    for where, glob, tier in entries:
+        hits = [f for f in files if glob_match(glob, f)]
+        row = {"where": where, "glob": glob, "tier": tier, "count": len(hits),
+               "sample": hits[0] if hits else None, "sample_tier": None, "wider": None, "wider_count": 0}
+        if hits:
+            row["sample_tier"] = file_tier(config, hits[0])
+        alt = _wider(glob)
+        if alt:
+            more = sum(1 for f in files if glob_match(alt, f))
+            if more > len(hits):
+                row["wider"], row["wider_count"] = alt, more
+        rows.append(row)
+    return rows
+
+
+def glob_line(row):
+    if not row["count"]:
+        text = "%s %s matches no file" % (row["where"], row["glob"])
+        if row["wider"]:
+            text += "; for the whole folder write %s (%d files)" % (row["wider"], row["wider_count"])
+        return text
+    text = "%s %s -> %s" % (row["where"], row["glob"], row["sample"])
+    if row["sample_tier"]:
+        text += " is %s" % row["sample_tier"]
+    text += " (%d file%s match)" % (row["count"], "" if row["count"] == 1 else "s")
+    if row["wider"]:
+        text += "; %s would cover %d" % (row["wider"], row["wider_count"])
+    return text
 
 
 # ---------- root, config, state ----------
@@ -343,6 +418,82 @@ def validate_schema(value, schema, where="$", root=None):
     return errors
 
 
+# ---------- config errors a person can fix from the message alone ----------
+
+def _schema_at(schema, parts):
+    """The schema node at a $.a.b[0].c path (the key itself last), or None."""
+    node = schema
+    for part in parts:
+        while isinstance(node, dict) and "$ref" in node:
+            ref = node["$ref"]
+            node = schema
+            for piece in ref.lstrip("#/").split("/"):
+                node = node[piece]
+        if part == "[]":
+            node = node.get("items") if isinstance(node, dict) else None
+        else:
+            props = node.get("properties", {}) if isinstance(node, dict) else {}
+            node = props.get(part)
+        if node is None:
+            return None
+    while isinstance(node, dict) and "$ref" in node:
+        ref = node["$ref"]
+        node = schema
+        for piece in ref.lstrip("#/").split("/"):
+            node = node[piece]
+    return node
+
+
+def schema_hint(error, schema):
+    """A fix for one validate_schema message, or ''."""
+    match = re.match(r"^\$(\S*): unknown key$", error)
+    if not match:
+        return ""
+    parts = [p for p in re.split(r"\.|(\[\d+\])", match.group(1)) if p]
+    parts = ["[]" if p.startswith("[") else p for p in parts]
+    key, parent = parts[-1], _schema_at(schema, parts[:-1])
+    allowed = list((parent or {}).get("properties", {}))
+    if not allowed:
+        return ""
+    near = difflib.get_close_matches(key, allowed, n=1)
+    hint = "allowed here: %s" % ", ".join(allowed)
+    return ("did you mean %s? " % near[0] if near else "") + hint
+
+
+def json_hint(text, exc):
+    """A fix for a JSON syntax error: comments and trailing commas are the usual hand edits."""
+    lines = text.splitlines()
+    for num, line in enumerate(lines, 1):
+        bare = re.sub(r'"(?:\\.|[^"\\])*"', '""', line)
+        if "//" in bare or "/*" in bare or bare.lstrip().startswith("#"):
+            return "line %d: JSON allows no comments; delete the comment" % num
+    lineno = getattr(exc, "lineno", None)
+    before = text[:getattr(exc, "pos", 0)].rstrip()
+    if before.endswith(",") and "Expecting" in str(exc):
+        return "line %d: delete the comma before the closing bracket" % (before.count("\n") + 1)
+    if lineno:
+        return "line %d column %d: fix the JSON there" % (lineno, getattr(exc, "colno", 0))
+    return ""
+
+
+def config_problems(path):
+    """(data or None, [message]) for the config at path; each message ends with its fix."""
+    try:
+        text = read_text(path)
+    except (OSError, ValueError) as exc:
+        return None, ["%s: cannot read: %s" % (path, exc)]
+    try:
+        data = json.loads(text)
+    except ValueError as exc:
+        return None, ["%s is not valid JSON (%s); %s" % (os.path.basename(path), exc, json_hint(text, exc))]
+    schema = read_json(schema_path())
+    out = []
+    for err in validate_schema(data, schema):
+        hint = schema_hint(err, schema)
+        out.append(err + ("; " + hint if hint else ""))
+    return data, out
+
+
 # ---------- frontmatter ----------
 
 def _scalar(raw):
@@ -458,6 +609,16 @@ def event_body(path):
         raise UsageError("cannot read event %s: %s" % (path, exc))
     pr = data.get("pull_request") or {}
     return pr.get("body") or ""
+
+
+def event_author(path):
+    """The login that opened the pull request in a GitHub event file, or ''."""
+    try:
+        data = read_json(path)
+    except (OSError, ValueError) as exc:
+        raise UsageError("cannot read event %s: %s" % (path, exc))
+    user = (data.get("pull_request") or {}).get("user") or {}
+    return user.get("login") or ""
 
 
 def read_body(args, root, config):

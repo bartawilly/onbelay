@@ -373,14 +373,14 @@ def cmd_config(path):
     if not os.path.isfile(path):
         print("validate config: FAIL %s missing" % path)
         return 1
-    try:
-        data = _lib.read_json(path)
-    except ValueError as exc:
-        print("validate config: FAIL %s: %s" % (path, exc))
-        return 1
-    errors = _lib.validate_schema(data, _lib.read_json(_lib.schema_path()))
+    data, errors = _lib.config_problems(path)
     for err in errors:
         print("FAIL " + err)
+    files = _lib.project_files(os.path.dirname(os.path.abspath(path))) if not errors else None
+    if files:  # a glob that matches nothing protects nothing; warn, never fail
+        for row in _lib.glob_report(_lib.deep_merge(_lib.DEFAULTS, data), files):
+            if not row["count"]:
+                print("warn " + _lib.glob_line(row))
     print("validate config: %s %s" % ("FAIL" if errors else "PASS", path))
     return 1 if errors else 0
 

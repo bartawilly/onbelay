@@ -105,6 +105,70 @@ class Tier(DiffCase):
         self.change("app.py")
         self.assertExit(self.gate("tier.py", "floor", "--base", "no-such-ref"), 2)
 
+    # ---------- glob shapes people write for folders ----------
+
+    def tier_of(self, glob, path):
+        cfg = {"version": 1, "tiers": {"default": "STANDARD", "floor": [{"glob": glob, "tier": "DEEP"}]}}
+        write(os.path.join(self.proj, "onbelay.config.json"), json.dumps(cfg))
+        listing = write(os.path.join(self.tmp, "one.txt"), path + "\n")
+        proc = self.gate("tier.py", "floor", "--files-from", listing)
+        self.assertExit(proc, 0)
+        return proc.stdout.strip()
+
+    def test_glob_table(self):
+        rows = [
+            ("app/api/", "app/api/checkout/route.ts", "DEEP"),
+            ("app/auth/", "app/auth/callback/route.ts", "DEEP"),
+            ("db/migrate/", "db/migrate/2026_create_users.rb", "DEEP"),
+            ("app/api/", "app/apiary/x.ts", "STANDARD"),
+            ("app/api/", "app/api", "STANDARD"),
+            ("./src/auth/**", "src/auth/x.ts", "DEEP"),
+            ("/src/auth/**", "src/auth/x.ts", "DEEP"),
+            ("lib/auth/*", "lib/auth/session.ts", "DEEP"),
+            ("lib/auth/*", "lib/auth/providers/google.ts", "STANDARD"),
+            ("lib/auth/**", "lib/auth/providers/google.ts", "DEEP"),
+            ("**/migrations/**", "migrations/0001.sql", "DEEP"),
+            ("**/migrations/**", "accounts/migrations/0001_initial.py", "DEEP"),
+            ("app/(auth)/**", "app/(auth)/login/page.tsx", "DEEP"),
+            ("app/api/orders/[id]/**", "app/api/orders/[id]/route.ts", "DEEP"),
+            ("**/*.sql", "schema.sql", "DEEP"),
+            ("*.sql", "db/schema.sql", "STANDARD"),
+        ]
+        for glob, path, want in rows:
+            self.assertEqual(self.tier_of(glob, path), want, "%s vs %s" % (glob, path))
+
+    # ---------- --strict and pull requests nobody writes a Tier line for ----------
+
+    def event(self, body, login="someone"):
+        data = {"pull_request": {"body": body, "user": {"login": login}}}
+        return write(os.path.join(self.tmp, "e.json"), json.dumps(data))
+
+    def strict_event(self, event):
+        return self.gate("tier.py", "check", "--base", "main", "--event", event, "--strict")
+
+    def test_strict_exempts_bot_authors(self):
+        self.change("migrations/002.sql")
+        for bot in ("dependabot[bot]", "renovate[bot]", "github-actions[bot]"):
+            proc = self.strict_event(self.event("Bumps x from 1 to 2.", bot))
+            self.assertExit(proc, 0)
+            self.assertIn(bot, proc.stdout)
+        self.assertExit(self.strict_event(self.event("Bumps x.", "dependabot")), 1)
+        self.assertExit(self.strict_event(self.event("Bumps x.", "someone")), 1)
+
+    def test_bot_still_fails_a_claim_below_the_floor(self):
+        self.change("migrations/002.sql")
+        self.assertExit(self.strict_event(self.event("Tier: LIGHT", "renovate[bot]")), 1)
+
+    def test_strict_exempts_lockfile_only_changes(self):
+        self.change("package-lock.json")
+        self.change("web/pnpm-lock.yaml")
+        self.change(".github/dependabot.yml")
+        proc = self.strict_event(self.event(""))
+        self.assertExit(proc, 0)
+        self.assertIn("lockfile", proc.stdout)
+        self.change("app.py")
+        self.assertExit(self.strict_event(self.event("")), 1)
+
     def test_model(self):
         proc = self.gate("tier.py", "model", "DEEP")
         self.assertExit(proc, 0)

@@ -122,6 +122,57 @@ class ValidateConfig(TempCase):
     def test_no_config_fails(self):
         self.assertExit(self.script("validate.py", "config"), 1)
 
+    def test_unknown_key_names_the_allowed_keys(self):
+        cfg = {"version": 1, "protect": {"hosts": {"prod": ["db-main"]}}}
+        path = write(os.path.join(self.tmp, "c.json"), json.dumps(cfg))
+        proc = self.script("validate.py", "config", path)
+        self.assertExit(proc, 1)
+        self.assertIn("$.protect.hosts.prod: unknown key", proc.stdout)
+        self.assertIn("staging, production", proc.stdout)
+
+    def test_misspelt_key_gets_a_suggestion(self):
+        path = write(os.path.join(self.tmp, "c.json"), json.dumps({"version": 1, "tier": {}}))
+        proc = self.script("validate.py", "config", path)
+        self.assertExit(proc, 1)
+        self.assertIn("tiers", proc.stdout)
+
+    def test_json_comment_gets_a_fix_hint(self):
+        path = write(os.path.join(self.tmp, "c.json"),
+                     '{\n  "version": 1,\n  // staging hosts\n  "commands": {}\n}\n')
+        proc = self.script("validate.py", "config", path)
+        self.assertExit(proc, 1)
+        self.assertIn("line 3", proc.stdout)
+        self.assertIn("comment", proc.stdout)
+
+    def test_trailing_comma_gets_a_fix_hint(self):
+        path = write(os.path.join(self.tmp, "c.json"), '{\n  "version": 1,\n}\n')
+        proc = self.script("validate.py", "config", path)
+        self.assertExit(proc, 1)
+        self.assertIn("comma", proc.stdout)
+
+    def test_globs_matching_no_file_warn_but_pass(self):
+        cfg = {"version": 1,
+               "tiers": {"floor": [{"glob": "app/api/", "tier": "DEEP"}, {"glob": "app/payments", "tier": "DEEP"},
+                                   {"glob": "lib/auth/*", "tier": "DEEP"}]},
+               "docs": {"map": [{"code": "nowhere/**", "docs": ["docs/x.md"]}]}}
+        proj = self.repo(config=cfg, files={"app/api/pay/route.ts": "x\n", "app/payments/a.ts": "x\n",
+                                            "lib/auth/providers/google.ts": "x\n"})
+        proc = self.script("validate.py", "config", cwd=proj)
+        self.assertExit(proc, 0)
+        self.assertNotIn("app/api/ matches", proc.stdout)
+        self.assertIn("app/payments", proc.stdout)
+        self.assertIn("app/payments/**", proc.stdout)
+        self.assertIn("lib/auth/*", proc.stdout)
+        self.assertIn("nowhere/**", proc.stdout)
+        self.assertIn("PASS", proc.stdout)
+
+    def test_glob_check_skipped_outside_git(self):
+        path = write(os.path.join(self.tmp, "onbelay.config.json"),
+                     json.dumps({"version": 1, "tiers": {"floor": [{"glob": "nothing/**", "tier": "DEEP"}]}}))
+        proc = self.script("validate.py", "config", path)
+        self.assertExit(proc, 0)
+        self.assertNotIn("nothing/**", proc.stdout)
+
 
 class ValidateFacts(TempCase):
     def setUp(self):

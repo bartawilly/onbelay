@@ -32,7 +32,7 @@
     ]
   },
   "protect": {
-    "packs": ["stripe", "database-url", "git-protected", "process"],
+    "packs": ["stripe", "database-url", "git-protected", "process", "infra"],
     "extra_packs": [],
     "hosts": {
       "local": [],

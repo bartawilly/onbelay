@@ -61,8 +61,9 @@ class GatesWorkflow(TempCase):
         self.genv = os.path.join(self.tmp, "github_env")
         write(self.genv, "")
 
-    def ci_env(self, body):
-        event = write(os.path.join(self.tmp, "event.json"), json.dumps({"pull_request": {"body": body}}))
+    def ci_env(self, body, login="someone"):
+        pr = {"body": body, "user": {"login": login}}
+        event = write(os.path.join(self.tmp, "event.json"), json.dumps({"pull_request": pr}))
         env = dict(self.env, BASE_REF="main", RUNNER_TEMP=self.runner, GITHUB_ENV=self.genv,
                    GITHUB_EVENT_PATH=event)
         with open(self.genv) as fh:
@@ -71,8 +72,8 @@ class GatesWorkflow(TempCase):
                 env[key] = val
         return env
 
-    def run_step(self, title, body=""):
-        proc = subprocess.run(["bash", "-e", "-c", self.steps[title]], cwd=self.work, env=self.ci_env(body),
+    def run_step(self, title, body="", login="someone"):
+        proc = subprocess.run(["bash", "-e", "-c", self.steps[title]], cwd=self.work, env=self.ci_env(body, login),
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
         return proc
 
@@ -104,6 +105,14 @@ class GatesWorkflow(TempCase):
         docs = self.run_step(self.step_named("docs"), "Tier: DEEP\n")
         self.assertEqual(docs.returncode, 1, docs.stdout + docs.stderr)
         self.assertIn("docs/money.md", docs.stdout)
+
+    def test_dependabot_pr_needs_no_tier_line(self):
+        write(os.path.join(self.work, "migrations", "002.sql"), "alter table x;\n")
+        self.commit(self.work, "bump")
+        self.assertEqual(self.run_step(self.step_named("base branch")).returncode, 0)
+        tier = self.step_named("Tier")
+        self.assertEqual(self.run_step(tier, "Bumps x.", "dependabot[bot]").returncode, 0)
+        self.assertEqual(self.run_step(tier, "Bumps x.", "someone").returncode, 1)
 
     def test_first_adoption_uses_the_pr_copy(self):
         bare = os.path.join(self.tmp, "bare.git")

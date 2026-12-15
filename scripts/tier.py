@@ -9,7 +9,10 @@ Usage:
 Options: --root DIR. Order: LIGHT < UI < STANDARD < DEEP. Each file takes its highest matching
 floor glob, else tiers.default; the change takes the highest of its files. With --base the
 tiers come from the config committed at REF (defaults when it has none), not the working tree,
-so a change cannot lower its own floor. Exit 0, 1, 2.
+so a change cannot lower its own floor. --strict waives only a missing `Tier:` line, and only
+for a pull request opened by a dependency bot (the --event author is dependabot[bot],
+renovate[bot] or github-actions[bot]) or one that touches nothing but lockfiles and
+.github/dependabot.yml; a `Tier:` below the floor fails for everyone. Exit 0, 1, 2.
 """
 import argparse
 import os
@@ -20,6 +23,21 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _lib  # noqa: E402
 
 TIER_LINE = re.compile(r"(?im)^\s*Tier:\s*\**\s*([A-Za-z]+)")
+BOTS = ("dependabot[bot]", "renovate[bot]", "github-actions[bot]")
+LOCKFILES = ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock",
+             "bun.lockb", "Gemfile.lock", "poetry.lock", "Pipfile.lock", "uv.lock", "pdm.lock",
+             "Cargo.lock", "go.sum", "composer.lock", "mix.lock", "pubspec.lock", "packages.lock.json",
+             "flake.lock")
+
+
+def strict_waiver(args, files):
+    """Why a missing `Tier:` line is fine for this change, or ''."""
+    author = _lib.event_author(args.event) if getattr(args, "event", None) else ""
+    if author in BOTS:
+        return "opened by %s" % author
+    if files and all(f == ".github/dependabot.yml" or f.rsplit("/", 1)[-1] in LOCKFILES for f in files):
+        return "lockfile-only change"
+    return ""
 
 
 def main(argv):
@@ -54,6 +72,10 @@ def main(argv):
         return 0
     match = TIER_LINE.search(_lib.read_body(args, root, config))
     if not match:
+        waiver = strict_waiver(args, files) if args.strict else ""
+        if waiver:
+            print("tier check: PASS (no Tier line, waived: %s; floor %s)" % (waiver, floor))
+            return 0
         if args.strict:
             print("tier check: FAIL no `Tier:` line; the floor is %s" % floor)
             return 1

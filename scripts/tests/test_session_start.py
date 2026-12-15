@@ -88,6 +88,28 @@ class SessionStart(TempCase):
     def test_empty_project_is_silent(self):
         self.assertEqual(self.hook(self.proj), "")
 
+    def broken(self, text):
+        write(os.path.join(self.proj, "onbelay.config.json"), text)
+        return json.loads(self.hook(self.proj))["hookSpecificOutput"]["additionalContext"]
+
+    def test_broken_config_hint_printed_once(self):
+        text = self.broken(json.dumps({"version": 1, "protect": {"hosts": {"prod": ["db"]}}}))
+        self.assertEqual(text.count("$.protect.hosts.prod"), 1)
+        self.assertIn("staging, production", text)
+        self.assertIn("onbelay.config.json", text)
+
+    def test_json_comment_hint_survives_a_full_state(self):
+        big = STATE + "\n".join("- filler line %d for a long state file" % i for i in range(200))
+        write(os.path.join(self.state, "STATE.md"), big)
+        text = self.broken('{\n  "version": 1, // note\n  "commands": {}\n}\n')
+        self.assertLessEqual(len(text.encode("utf-8")), 1536)
+        self.assertIn("comment", text)
+        self.assertIn("line 2", text)
+
+    def test_valid_config_adds_nothing(self):
+        write(os.path.join(self.state, "STATE.md"), STATE)
+        self.assertNotIn("onbelay.config.json", self.text())
+
 
 if __name__ == "__main__":
     unittest.main()

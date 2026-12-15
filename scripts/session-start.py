@@ -49,6 +49,10 @@ def build(root):
     state_file = os.path.join(state, "STATE.md")
     state_text = _lib.read_text(state_file).strip() if os.path.isfile(state_file) else ""
     head = ["[%s] Session start. Status answers come from these files, never from memory." % _lib.KIT]
+    _, problems = _lib.config_problems(os.path.join(root, _lib.CONFIG_NAME))
+    if problems:  # the guard refuses shell commands until the config loads, so say how to fix it
+        head.append("%s does not load; fix it with the file editor first: %s" % (
+            _lib.CONFIG_NAME, problems[0].replace(root + os.sep, "")))
     overdue = overdue_checks(state_text)
     if overdue:
         head.append("Overdue checks (act on these first):")

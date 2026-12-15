@@ -69,12 +69,14 @@ def hook(path, log, code=0):
 
 
 def make_stub_kit(path, block=BLOCK):
+    """Stub gate scripts; the real _lib.py and schema, which apply.py uses to check answers."""
     write(os.path.join(path, "kit.json"), json.dumps({"name": "onbelay", "version": "0.1.0"}))
     write(os.path.join(path, "templates", "agents-block.md"), block)
-    for name in ("protect.py", "ledger.py", "_lib.py", "memory-lint.py", "validate.py"):
-        write(os.path.join(path, "scripts", name), "print('stub')\n")
+    for name in ("protect.py", "ledger.py", "memory-lint.py", "validate.py"):
+        write(os.path.join(path, "scripts", name), "print('stub %s')\n" % name)
     write(os.path.join(path, "scripts", "packs", "stripe.json"), "{}\n")
-    write(os.path.join(path, "scripts", "config.schema.json"), "{}\n")
+    for name in ("_lib.py", "config.schema.json"):
+        write(os.path.join(path, "scripts", name), read(os.path.join(KIT, "scripts", name)))
     write(os.path.join(path, "scripts", "tests", "test_x.py"), "# not shipped\n")
     write(os.path.join(path, "ci", "gates.yml"), "name: onbelay gates\non: pull_request\n")
 
@@ -207,16 +209,24 @@ class ApplyTest(unittest.TestCase):
         self.run_apply("apply")
         self.assertEqual(read(self.p("AGENTS.md")).count("onbelay:begin"), 1)
 
+    def hooks_dir(self):
+        return os.path.realpath(self.p(".git", "onbelay-hooks"))
+
     def test_git_hooks_set_and_unset(self):
         subprocess.run(["git", "init", "-q", self.proj], check=True)
         self.run_apply("apply", "--git-hooks")
-        self.assertEqual(self.git("config", "--local", "core.hooksPath"), ".onbelay/hooks")
+        value = self.git("config", "--local", "core.hooksPath")
+        self.assertTrue(os.path.isabs(value), value)
+        self.assertEqual(os.path.realpath(value), self.hooks_dir())
         for hook in ("pre-commit", "pre-push"):
-            path = self.p(".onbelay", "hooks", hook)
+            path = os.path.join(self.hooks_dir(), hook)
             self.assertTrue(os.access(path, os.X_OK), hook)
-            self.assertIn(".onbelay/bin/", read(path))
+            self.assertIn(".onbelay/bin", read(path))
+        self.assertFalse(os.path.exists(self.p(".onbelay", "hooks")))
+        self.assertNotIn("onbelay-hooks", read(self.p(".onbelay", "installed.json")))
         self.run_apply("remove")
         self.assertEqual(self.git("config", "--local", "core.hooksPath"), "")
+        self.assertFalse(os.path.exists(self.hooks_dir()))
 
     # ---------- symlinked CLAUDE.md (one file, one block) ----------
 
@@ -306,7 +316,7 @@ class ApplyTest(unittest.TestCase):
         theirs = self.p(".git", "hooks", "pre-commit")
         hook(theirs, log, code=1)
         self.run_apply("apply", "--git-hooks")
-        self.assertEqual(self.git("config", "--local", "core.hooksPath"), ".onbelay/hooks")
+        self.assertEqual(os.path.realpath(self.git("config", "--local", "core.hooksPath")), self.hooks_dir())
         self.assertFalse(self.commit_ok(), "their failing pre-commit must still stop the commit")
         self.assertIn("pre-commit", read(log))
         hook(theirs, log, code=0)
@@ -322,7 +332,7 @@ class ApplyTest(unittest.TestCase):
         hook(self.p(".git", "hooks", "pre-push"), log, code=1)
         self.run_apply("apply", "--git-hooks")
         line = "refs/heads/x abc refs/heads/x def"
-        p = subprocess.run(["sh", self.p(".onbelay", "hooks", "pre-push"), "origin", "url"], cwd=self.proj,
+        p = subprocess.run(["sh", os.path.join(self.hooks_dir(), "pre-push"), "origin", "url"], cwd=self.proj,
                            input=line + "\n", capture_output=True, text=True, env=self.env)
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
         self.assertIn("pre-push origin url", read(log))
@@ -336,7 +346,7 @@ class ApplyTest(unittest.TestCase):
         hook(self.p(".husky", "pre-commit"), log, code=1)
         out = self.run_apply("apply", "--git-hooks")
         self.assertIn(".husky", out)
-        self.assertEqual(self.git("config", "--local", "core.hooksPath"), ".onbelay/hooks")
+        self.assertEqual(os.path.realpath(self.git("config", "--local", "core.hooksPath")), self.hooks_dir())
         self.assertFalse(self.commit_ok())
         self.assertIn("pre-commit", read(log))
         self.run_apply("remove")
@@ -401,6 +411,255 @@ class ApplyTest(unittest.TestCase):
         self.assertTrue(os.path.exists(wf))
         self.assertIn("edited", out)
 
+    # ---------- hooks live in the git common dir, so worktrees and checkouts keep them ----------
+
+    def test_worktrees_run_the_chained_hook(self):
+        self.init_repo()
+        log = os.path.join(self.tmp, "hook.log")
+        hook(self.p(".git", "hooks", "pre-commit"), log)
+        self.assertTrue(self.commit_ok())  # a commit from before setup
+        self.run_apply("apply", "--git-hooks")
+        self.git("add", "onbelay.config.json", "AGENTS.md", "CLAUDE.md")
+        self.git("commit", "-q", "-m", "setup without .onbelay/bin")
+        for name, start, ours in (("wt-old", "HEAD~1", False), ("wt-new", "HEAD", True)):
+            wt = os.path.join(self.tmp, name)
+            self.git("worktree", "add", "-q", "-b", name, wt, start)
+            write(os.path.join(wt, "lane.txt"), name + "\n")
+            subprocess.run(["git", "-C", wt, "add", "-A"], check=True, env=self.env)
+            open(log, "w").close()
+            p = subprocess.run(["git", "-C", wt, "commit", "-q", "-m", name], capture_output=True,
+                               text=True, env=self.env)
+            self.assertEqual(p.returncode, 0, name + p.stdout + p.stderr)
+            self.assertIn("pre-commit", read(log), name)
+            self.assertEqual("stub memory-lint.py" in p.stdout + p.stderr, ours, name + p.stdout + p.stderr)
+
+    def test_old_in_tree_hooks_path_moves_to_the_common_dir(self):
+        config = self.init_repo()
+        write(self.p(".onbelay", "hooks", "pre-commit"), "#!/bin/sh\nexit 0\n")
+        self.git("config", "--local", "core.hooksPath", ".onbelay/hooks")
+        self.git("config", "--local", "onbelay.hooksInstalled", "true")
+        out = self.run_apply("apply")
+        self.assertEqual(os.path.realpath(self.git("config", "--local", "core.hooksPath")), self.hooks_dir())
+        self.assertEqual(self.git("config", "--local", "--get", "onbelay.previousHooksPath"), "")
+        self.assertFalse(os.path.exists(self.p(".onbelay", "hooks")))
+        self.assertIn("onbelay-hooks", out)
+        self.run_apply("remove")
+        self.assertEqual(read_bytes(self.p(".git", "config")), config)
+
+    def test_git_hooks_refused_below_the_repo_root(self):
+        outer = self.proj
+        subprocess.run(["git", "init", "-q", outer], check=True, env=self.env)
+        config = read_bytes(os.path.join(outer, ".git", "config"))
+        self.proj = os.path.join(outer, "pkg")
+        os.makedirs(self.proj)
+        out = self.run_apply("apply", "--git-hooks", expect=1)
+        self.assertIn("root", out)
+        self.assertEqual(read_bytes(os.path.join(outer, ".git", "config")), config)
+
+    # ---------- branches ----------
+
+    def config(self):
+        return json.loads(read(self.p("onbelay.config.json")))
+
+    def test_master_repo_records_its_branches(self):
+        subprocess.run(["git", "init", "-q", "-b", "master", self.proj], check=True, env=self.env)
+        write(self.p("README.md"), "x\n")
+        self.commit_ok()
+        self.git("branch", "develop")
+        self.git("checkout", "-q", "-b", "feat/x")
+        self.run_apply("apply")
+        cfg = self.config()
+        self.assertEqual(cfg["base_branch"], "master")
+        for name in ("master", "main", "release/*", "develop"):
+            self.assertIn(name, cfg["protected_branches"])
+
+    def test_origin_head_names_the_base(self):
+        work = os.path.join(self.tmp, "work")
+        subprocess.run(["git", "init", "-q", "-b", "trunk", work], check=True, env=self.env)
+        write(os.path.join(work, "a.txt"), "a\n")
+        subprocess.run(["git", "-C", work, "add", "-A"], check=True, env=self.env)
+        subprocess.run(["git", "-C", work, "commit", "-q", "-m", "a"], check=True, env=self.env)
+        shutil.rmtree(self.proj)
+        subprocess.run(["git", "clone", "-q", work, self.proj], check=True, env=self.env)
+        self.git("checkout", "-q", "-b", "lane/x")
+        self.run_apply("apply")
+        cfg = self.config()
+        self.assertEqual(cfg["base_branch"], "trunk")
+        self.assertIn("trunk", cfg["protected_branches"])
+        self.assertNotIn("develop", cfg["protected_branches"])
+
+    def test_unborn_repo_takes_the_current_branch(self):
+        subprocess.run(["git", "init", "-q", "-b", "work", self.proj], check=True, env=self.env)
+        self.run_apply("apply")
+        self.assertEqual(self.config()["base_branch"], "work")
+
+    def test_existing_config_gets_a_branch_note_not_an_edit(self):
+        subprocess.run(["git", "init", "-q", "-b", "master", self.proj], check=True, env=self.env)
+        write(self.p("README.md"), "x\n")
+        self.commit_ok()
+        write(self.p("onbelay.config.json"), '{"version": 1}\n')
+        out = self.run_apply("apply")
+        self.assertEqual(read(self.p("onbelay.config.json")), '{"version": 1}\n')
+        self.assertIn('"base_branch": "master"', out)
+
+    # ---------- answers are checked before anything is written ----------
+
+    def answers(self, data):
+        path = os.path.join(self.tmp, "answers.json")
+        write(path, data if isinstance(data, str) else json.dumps(data))
+        return path
+
+    def test_bad_answers_write_nothing(self):
+        subprocess.run(["git", "init", "-q", self.proj], check=True, env=self.env)
+        config = read_bytes(self.p(".git", "config"))
+        before = snapshot(self.proj)
+        bad = self.answers({"protect": {"hosts": {"prod": ["db-main"]}}})
+        out = self.run_apply("apply", "--git-hooks", "--answers", bad, expect=1)
+        self.assertIn("$.protect.hosts.prod", out)
+        self.assertIn("staging, production", out)
+        self.assertEqual(snapshot(self.proj), before)
+        self.assertEqual(read_bytes(self.p(".git", "config")), config)
+        out = self.run_apply("apply", "--answers", self.answers('{"version": 1, // x\n}'), expect=1)
+        self.assertIn("comment", out)
+        self.assertEqual(snapshot(self.proj), before)
+
+    def test_answers_merge_and_print_the_tier_preview(self):
+        self.init_repo()
+        write(self.p("app", "api", "pay", "route.ts"), "x\n")
+        write(self.p("lib", "auth", "providers", "google.ts"), "x\n")
+        self.git("add", "-A")
+        floor = [{"glob": "app/api/", "tier": "DEEP"}, {"glob": "lib/auth/*", "tier": "DEEP"}]
+        hosts = {"staging": ["stg-db"], "production": ["prod-db"]}
+        out = self.run_apply("apply", "--answers", self.answers({"tiers": {"floor": floor},
+                                                                 "protect": {"hosts": hosts}}))
+        cfg = self.config()
+        self.assertEqual(cfg["tiers"]["floor"], floor)
+        self.assertEqual(cfg["protect"]["hosts"], hosts)
+        self.assertRegex(out, r"app/api/ .*app/api/pay/route\.ts.*DEEP")
+        self.assertRegex(out, r"lib/auth/\* .*no file")
+        self.assertIn("lib/auth/**", out)
+        later = self.answers({"commands": {"test": "make t"}})
+        self.run_apply("apply", "--answers", later)
+        cfg = self.config()
+        self.assertEqual(cfg["commands"], {"test": "make t"})
+        self.assertEqual(cfg["tiers"]["floor"], floor)
+
+    def test_existing_broken_config_is_refused(self):
+        write(self.p("onbelay.config.json"), '{\n  "version": 1,\n  "protect": {"hosts": {"prod": []}}\n}\n')
+        before = snapshot(self.proj)
+        out = self.run_apply("apply", expect=1)
+        self.assertIn("$.protect.hosts.prod", out)
+        self.assertEqual(snapshot(self.proj), before)
+        fixed = self.answers({"protect": {"hosts": {"staging": []}}})
+        self.run_apply("apply", "--answers", fixed, expect=1)
+
+    def test_dry_run_writes_nothing(self):
+        self.init_repo()
+        hook(self.p(".git", "hooks", "pre-commit"), os.path.join(self.tmp, "hook.log"))
+        write(self.p("package.json"), json.dumps({"scripts": {"test": "x"}}))
+        config = read_bytes(self.p(".git", "config"))
+        before = snapshot(self.proj)
+        out = self.run_apply("apply", "--dry-run", "--git-hooks", "--ci")
+        self.assertEqual(snapshot(self.proj), before)
+        self.assertEqual(read_bytes(self.p(".git", "config")), config)
+        self.assertFalse(os.path.exists(self.hooks_dir()))
+        self.assertIn("would create onbelay.config.json", out)
+        self.assertIn('"test": "npm test"', out)
+        self.assertIn("core.hooksPath", out)
+
+    # ---------- where setup installs ----------
+
+    def run_in(self, cwd, *args, expect=0):
+        p = subprocess.run([sys.executable, APPLY] + list(args), cwd=cwd, capture_output=True, text=True,
+                           env=self.env)
+        self.assertEqual(p.returncode, expect, p.stdout + p.stderr)
+        return p.stdout
+
+    def test_project_inside_an_outer_repo_is_refused_without_root(self):
+        outer = os.path.join(self.tmp, "home-dir")
+        subprocess.run(["git", "init", "-q", outer], check=True, env=self.env)
+        proj = os.path.join(outer, "projects", "app")
+        os.makedirs(proj)
+        out = self.run_in(proj, "apply", expect=1)
+        self.assertIn("--root", out)
+        self.assertEqual(sorted(os.listdir(outer)), [".git", "projects"])
+        self.assertEqual(os.listdir(proj), [])
+        self.run_in(proj, "apply", "--root", proj)
+        self.assertTrue(os.path.exists(os.path.join(proj, "onbelay.config.json")))
+
+    def test_package_below_a_configured_root_gets_a_warning(self):
+        write(self.p("onbelay.config.json"), '{"version": 1}\n')
+        pkg = self.p("packages", "web")
+        os.makedirs(pkg)
+        p = subprocess.run([sys.executable, APPLY, "apply", "--root", pkg], capture_output=True, text=True,
+                           env=self.env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("shadows", p.stdout)
+
+    def test_more_stacks(self):
+        cases = [
+            ({"Gemfile": "gem 'rails'\n", "spec/a_spec.rb": ""}, {"test": "bundle exec rspec"}),
+            ({"Gemfile": "gem \"rails\"\n", "package.json": json.dumps({"scripts": {"build": "b"}})},
+             {"test": "bin/rails test", "build": "npm run build"}),
+            ({"manage.py": "", "requirements.txt": "django\n"}, {"test": "python3 manage.py test"}),
+            ({"manage.py": "", "requirements.txt": "django\npytest-django\n"}, {"test": "python3 -m pytest"}),
+            ({"Pipfile": "[packages]\n"}, {"test": "python3 -m unittest"}),
+        ]
+        for files, want in cases:
+            for f in os.listdir(self.proj):
+                shutil.rmtree(self.p(f)) if os.path.isdir(self.p(f)) else os.remove(self.p(f))
+            for rel, text in files.items():
+                write(self.p(rel), text)
+            self.run_apply("apply")
+            self.assertEqual(self.config()["commands"], want, files)
+
+    # ---------- files setup cannot edit ----------
+
+    def test_claude_link_elsewhere_is_skipped(self):
+        os.symlink("../shared/CLAUDE.md", self.p("CLAUDE.md"))
+        out = self.run_apply("apply")
+        self.assertIn("CLAUDE.md", out)
+        self.assertEqual(os.readlink(self.p("CLAUDE.md")), "../shared/CLAUDE.md")
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "shared")))
+        self.assertIn("park questions", read(self.p("AGENTS.md")))
+        self.assertTrue(os.path.exists(self.p("onbelay.config.json")))
+        self.run_apply("remove")
+        self.assertEqual(os.readlink(self.p("CLAUDE.md")), "../shared/CLAUDE.md")
+
+    def test_non_utf8_claude_is_skipped(self):
+        write_bytes(self.p("CLAUDE.md"), b"# Regeln\n\xe4\xf6\xfc\n")
+        out = self.run_apply("apply")
+        self.assertIn("CLAUDE.md", out)
+        self.assertEqual(read_bytes(self.p("CLAUDE.md")), b"# Regeln\n\xe4\xf6\xfc\n")
+        self.assertTrue(os.path.exists(self.p("onbelay.config.json")))
+        self.run_apply("remove")
+        self.assertEqual(read_bytes(self.p("CLAUDE.md")), b"# Regeln\n\xe4\xf6\xfc\n")
+
+    def test_non_utf8_agents_is_refused_before_writing(self):
+        write_bytes(self.p("AGENTS.md"), b"\xff\xfe rules\n")
+        before = snapshot(self.proj)
+        out = self.run_apply("apply", expect=1)
+        self.assertIn("AGENTS.md", out)
+        self.assertEqual(snapshot(self.proj), before)
+
+    def test_remove_without_record_leaves_no_empty_file(self):
+        self.run_apply("apply")
+        os.remove(self.p(".onbelay", "installed.json"))
+        self.run_apply("remove")
+        self.assertFalse(os.path.exists(self.p("AGENTS.md")))
+        self.assertFalse(os.path.exists(self.p("CLAUDE.md")))
+
+    def test_empty_agents_from_before_is_kept(self):
+        write(self.p("AGENTS.md"), "")
+        self.run_apply("apply")
+        self.run_apply("remove")
+        self.assertEqual(read(self.p("AGENTS.md")), "")
+
+    def test_ci_summary_says_what_to_commit(self):
+        out = self.run_apply("apply", "--ci")
+        self.assertIn(".onbelay/bin", out)
+        self.assertIn("commit", out)
+
     def test_missing_kit_is_a_usage_error(self):
         env = {"PATH": os.environ.get("PATH", ""), "HOME": self.tmp}
         lone = os.path.join(self.tmp, "lone", "setup")
@@ -413,6 +672,54 @@ class ApplyTest(unittest.TestCase):
 
     def test_unknown_command_is_usage(self):
         self.run_apply("frob", expect=2)
+
+
+class RealKitTest(unittest.TestCase):
+    """The real kit on a repo whose default branch is master: the copied gates find their base."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.proj = os.path.join(self.tmp, "proj")
+        empty = os.path.join(self.tmp, "global.gitconfig")
+        write(empty, "")
+        self.env = {"PATH": os.environ.get("PATH", ""), "HOME": self.tmp, "ONBELAY_KIT": KIT,
+                    "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": empty, "PYTHONDONTWRITEBYTECODE": "1",
+                    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def run_in(self, args, stdin=None):
+        return subprocess.run(args, cwd=self.proj, input=stdin, capture_output=True, text=True, env=self.env)
+
+    def git(self, *args):
+        p = self.run_in(["git"] + list(args))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return p.stdout.strip()
+
+    def test_master_repo_gates_run(self):
+        subprocess.run(["git", "init", "-q", "-b", "master", self.proj], check=True, env=self.env)
+        write(os.path.join(self.proj, "app.py"), "x = 1\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "app")
+        p = self.run_in([sys.executable, APPLY, "apply", "--git-hooks", "--root", self.proj])
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "setup")
+        self.git("checkout", "-q", "-b", "feat/x")
+        write(os.path.join(self.proj, "app.py"), "x = 2\n")
+        self.git("commit", "-q", "-am", "change")
+        bin_dir = os.path.join(self.proj, ".onbelay", "bin")
+        p = self.run_in([sys.executable, os.path.join(bin_dir, "tier.py"), "floor"])
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(p.stdout.strip(), "STANDARD")
+        hook_path = os.path.join(self.git("config", "core.hooksPath"), "pre-push")
+        head = self.git("rev-parse", "HEAD")
+        line = "refs/heads/feat/x %s refs/heads/feat/x %s\n" % (head, "0" * 40)
+        p = self.run_in(["sh", hook_path, "origin", "url"], stdin=line)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("tier check", p.stdout + p.stderr)
 
 
 if __name__ == "__main__":

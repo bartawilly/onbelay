@@ -5,6 +5,9 @@
 # Two gaps remain: the first PR, before the base has .onbelay/bin, runs the PR's copy, and
 # GitHub reads this workflow file itself from the PR (protect it with CODEOWNERS or a ruleset).
 # Never switch this to pull_request_target: it would run with write access next to PR code.
+# The Tier step needs a `Tier:` line in the PR body, except on PRs opened by dependabot[bot],
+# renovate[bot] or github-actions[bot] and PRs that touch only lockfiles or
+# .github/dependabot.yml; a stated Tier below the floor still fails. Commit .onbelay/bin.
 name: onbelay gates
 on:
   pull_request:
