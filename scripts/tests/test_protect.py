@@ -42,10 +42,10 @@ class Base(TempCase):
 class Rows(Base):
     def test_row_counts(self):
         # the first 42 block rows and 40 allow rows are DESIGN s5; the rest are bypass classes
-        self.assertEqual(len(BLOCK), 175)
-        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 165)
-        self.assertEqual(sum(1 for r in BLOCK if r[1] == "ask"), 10)
-        self.assertEqual(len(ALLOW), 91)
+        self.assertEqual(len(BLOCK), 208)
+        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 193)
+        self.assertEqual(sum(1 for r in BLOCK if r[1] == "ask"), 15)
+        self.assertEqual(len(ALLOW), 117)
 
     def test_must_block(self):
         for num, expect, command in BLOCK:
@@ -358,6 +358,39 @@ class ServiceFile(Base):
                 self.assertEqual(self.check(command).stdout.split()[0], expect, self.check(command).stdout)
 
 
+class EnvResolution(Base):
+    """A $NAME that the line does not set is read from the hook's own environment, else unknown."""
+
+    def expect(self, command, code, **env):
+        proc = self.check(fill(command), env=dict(self.env, **env))
+        self.assertExit(proc, code)
+
+    def test_db_target_from_the_environment(self):
+        self.expect('psql "$APP_DB" -c "delete from t"', 0, APP_DB=fill("{LU}"))
+        self.expect('psql "$APP_DB" -c "delete from t"', 1, APP_DB=fill("{PU}"))
+        self.expect('psql "$APP_DB" -c "delete from t"', 1)
+        self.expect('psql -h "$H" app -c "drop table t"', 0, H="localhost")
+        self.expect('redis-cli -u "$R" flushall', 0, R="redis://localhost:6379")
+
+    def test_push_target_from_the_environment(self):
+        self.expect("git push origin $B", 0, B="feat/x")
+        self.expect("git push origin $B", 1, B="main")
+        self.expect("git push origin $B", 1)
+
+    def test_command_word_from_the_environment(self):
+        self.expect("gh pr$u merge 5", 1, u="")
+        self.expect("gh pr$u view 5", 0, u="")
+
+    def test_line_wins_over_the_environment(self):
+        self.expect("B=main; git push origin $B", 1, B="feat/x")
+        self.expect("B=feat/x; git push origin $B", 0, B="main")
+
+    def test_hook_reads_its_own_environment(self):
+        proc = self.bash('psql "$APP_DB" -c "delete from t"', env=dict(self.env, APP_DB=fill("{PU}")))
+        self.assertExit(proc, 0)
+        self.assertIn('"deny"', proc.stdout)
+
+
 class Limits(Base):
     """Finding 11: a size cap, and no regex that blows up on long runs of the same character."""
 
@@ -395,6 +428,11 @@ class Limits(Base):
             "find ." + " -exec git status ;" * 300,
             # every unknown git verb may be an alias: the lookup must not cost a process per verb
             "; ".join("git zz%d x" % n for n in range(300)) + "; git push origin feat/x",
+            # many assignments, then many commands: each command must not rescan every variable
+            "".join("v%d=;" % n for n in range(7000)) + "export E=1;" + "psql mydb -c 'select 1';" * 600,
+            "x=;" * 11000 + "psql;" * 999,
+            "".join("export E%d=1;" % n for n in range(2500)) + "psql;" * 990,
+            "".join("export PG_X%d=1;" % n for n in range(255)) + "psql;" * 990,
         ]
         for command in commands:
             with self.subTest(command=command[:40]):

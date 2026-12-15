@@ -1,4 +1,5 @@
 """Shared helpers for the onbelay scripts. Python >= 3.8, standard library only."""
+import codecs
 import copy
 import datetime
 import glob as globmod
@@ -417,20 +418,37 @@ def default_base(root, config):
     return None
 
 
+def git_unquote(name):
+    """A path as git prints it without -z: "..." with C escapes and octal bytes; others as given."""
+    if len(name) < 2 or not (name.startswith('"') and name.endswith('"')):
+        return name
+    try:
+        raw = codecs.escape_decode(name[1:-1].encode("ascii"))[0]
+    except (UnicodeEncodeError, ValueError):
+        return name
+    return raw.decode("utf-8", "surrogateescape")
+
+
 def changed_files(args, root, config):
     if getattr(args, "files_from", None):
         try:
             text = read_text(args.files_from)
         except OSError as exc:
             raise UsageError("cannot read %s: %s" % (args.files_from, exc))
-        return [l.strip() for l in text.splitlines() if l.strip()]
+        return [git_unquote(l.strip()) for l in text.splitlines() if l.strip()]
     base = args.base or default_base(root, config)
     if not base:
         raise UsageError("no --base and no %s branch to diff against" % config.get("base_branch"))
-    rc, out = git(["diff", "--name-only", base + "...HEAD"], cwd=root)
-    if rc != 0:
+    # -z: names exactly as stored, never quoted; --no-renames: a move lists its old path and its new one
+    try:
+        proc = subprocess.run(["git", "diff", "-z", "--no-renames", "--name-only", base + "...HEAD"],
+                              cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError as exc:
+        raise UsageError("git not runnable: %s" % exc)
+    if proc.returncode != 0:
         raise UsageError("git diff %s...HEAD failed" % base)
-    return [l for l in out.splitlines() if l.strip()]
+    names = proc.stdout.decode("utf-8", "surrogateescape").split("\0")
+    return [n for n in names if n]
 
 
 def event_body(path):

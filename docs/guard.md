@@ -13,12 +13,15 @@
 
 A command is judged only when a pack trigger appears in it, also once quotes and backslashes are removed, or when it uses `$` or backticks. It then follows:
 
-- wrappers: `sudo`, `env`, `nohup`, `timeout`, `nice`, `watch`, `xargs`, `npx` and friends, `find -exec`, `ssh` (a local host over ssh counts as unknown). Arguments that `xargs` or `find` fill in (`{}`, input lines) count as unknown, and `xargs` naming only a program (`... | xargs git`) is judged as code it cannot read;
-- text that becomes commands: `sh -c`, `bash -c`, `eval`, here-strings and heredocs fed to a shell, `$(...)` and backticks (also inside an unquoted heredoc), `bash <(...)`, and inline code in `python -c`, `node -e`, `perl -e`, `ruby -e`, `php -r`. Code it cannot follow is refused only when a guarded program name stands in it as a word;
-- variables set earlier on the same line, `export`, `for` and `read` loop variables, and a program name built from them;
+- wrappers, and only these: `sudo`, `doas`, `env` (also `env -S`), `command`, `builtin`, `exec`, `nohup`, `setsid`, `time`, `timeout`, `gtimeout`, `nice`, `ionice`, `stdbuf`, `caffeinate`, `chronic`, `unbuffer`, `watch`, `xargs`, `find -exec`/`-execdir`/`-ok`, `npx`, `pnpx`, `bunx`, `npm|pnpm|yarn|bun exec`, and `ssh` (a local host over ssh counts as unknown). Arguments that `xargs` or `find` fill in (`{}`, input lines) count as unknown, and `xargs` naming only a program (`... | xargs git`) is judged as code it cannot read. Any other program that runs a command it is given is not followed;
+- text that becomes commands: `sh -c`, `bash -c`, `eval`, here-strings and heredocs fed to a shell, `$(...)` and backticks (also inside an unquoted heredoc), `bash <(...)`. Code it cannot read is refused only when a guarded program name stands in it as a word;
+- interpreter code in `python -c`, `node -e`, `perl -e`, `ruby -e`, `php -r`, and code fed on stdin (`python3 - <<EOF`). Only code that calls out to a process (`os.system`, `subprocess`, `exec*`, `spawn*`, `child_process`, backticks) is judged: each string it holds, and each list of strings joined as a command line, is judged as a command, and the call asks when it names a guarded program. Code that only names one, without a process or network call, is allowed;
+- variables: a `$NAME` is read from an assignment or `export` earlier on the same line, else from the environment the hook runs in, else it is unknown. `for` and `read` loop variables, a program name built from variables, and `$(git rev-parse --abbrev-ref HEAD)` or `$(git branch --show-current)` (the real current branch) resolve too. Any other `$(...)` is unknown;
+- an unknown value never counts as local: an unknown database target denies a write and asks for a read, an unknown push target denies, and a verb word with an unknown part that could spell a guarded verb (`gh pr$u merge`) asks (denied in away mode);
+- a live payment key or a production database URL given to any program as a variable (`NAME=value cmd`, or exported earlier) is judged like that program's own client;
 - program names in any letter case and by path (`GIT`, `/usr/bin/psql`);
 - git global options (`-c`, `-C`, `--git-dir`, `GIT_DIR`), inline, same-line and repository aliases, `GIT_CONFIG_*` variables, and refspecs that reach a protected branch (`+main`, `:main`, `HEAD:main`, `refs/*:refs/*`). After `-C dir` the current branch is read in that directory; after `--git-dir` or `GIT_DIR` it is unknown;
-- `gh` and `glab` with flags anywhere, their `api` calls by method and endpoint, and HTTP clients sent to a merge endpoint;
+- `gh` and `glab` with flags anywhere, their `api` calls by method and endpoint, and HTTP clients sending a write (not a GET) to a merge endpoint;
 - database targets from URLs (including `?host=`, `?hostaddr=` and `?service=`), conninfo strings, `-h` (also inside `-Xh`), `PGHOST`, `PGHOSTADDR`, `PGDATABASE`, `PGSERVICE` and the service files. A target counts as local only when it provably is: `localhost`, `127.0.0.1`, `::1`, a socket path, or no host and no service;
 - SQL by statement: a read is `select`, `show`, `explain`, `table`, `values` or `with` with no writing keyword, no `into` and no known side-effect function. `\i`, `\copy ... from`, `\!`, `-f` and stdin count as writes;
 - `curl` by method and data flags (also in short-flag clusters), so a data upload is never mistaken for a read.
@@ -30,6 +33,8 @@ Each case is a row in `scripts/tests/cases/must-block.tsv` or `must-allow.tsv`, 
 - The contents of script files (`bash deploy.sh`, `source env.sh`), aliases and functions from shell start-up files, and repo-level git config other than aliases.
 - Output piped into a shell (`curl ... | sh`, `... | base64 -d | sh`) unless a trigger appears in the line itself.
 - A `select` that calls a function with side effects outside the known list.
+- Interpreter code that builds its command at run time (from variables, files or input), and network calls in code that names no guarded service.
+- More than 256 exported variables that a pack could match on one line: the line is refused when it names a guarded program.
 - Programs that read their own configuration, such as a migration tool that takes its database from a file.
 - Printing secrets in ways other than `printenv NAME`, `echo $NAME` or an environment dump filtered by name: a bare `env` or `printenv`, a dump sorted before the filter, and `cat .env` are not judged.
 

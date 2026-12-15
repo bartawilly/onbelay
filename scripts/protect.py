@@ -17,6 +17,7 @@ This is a seatbelt against accidents, not a sandbox: a scoped, read-only product
 is the real boundary.
 """
 import argparse
+import bisect
 import fnmatch
 import hashlib
 import json
@@ -131,6 +132,10 @@ def ansi_c(body):
 
 
 # ---------- lexer ----------
+
+class Exp(str):
+    """A word part that the shell expands ($NAME, ${..}, $(..), backticks)."""
+
 
 class Word:
     def __init__(self, text=None):
@@ -302,20 +307,20 @@ def lex(text):
         if nxt == "(":
             end, body = scan_paren(text, pos + 2)
             cur = word()
-            cur.parts.append(text[pos:end])
+            cur.parts.append(Exp(text[pos:end]))
             cur.literal = False
             cur.subs.append(body)
             return end
         if nxt == "{":
             end, _ = scan_brace(text, pos + 2)
             cur = word()
-            cur.parts.append(text[pos:end])
+            cur.parts.append(Exp(text[pos:end]))
             cur.literal = False
             return end
         match = VARNAME.match(text, pos + 1)
         if match:
             cur = word()
-            cur.parts.append("$" + match.group(0))
+            cur.parts.append(Exp("$" + match.group(0)))
             cur.literal = False
             return match.end()
         return None
@@ -323,7 +328,7 @@ def lex(text):
     def backtick(pos):
         end, body = scan_until(text, pos + 1, "`")
         cur = word()
-        cur.parts.append(text[pos:end])
+        cur.parts.append(Exp(text[pos:end]))
         cur.literal = False
         cur.subs.append(body)
         return end
@@ -466,7 +471,9 @@ XARGS_ARG = {"-I", "-n", "-P", "-L", "-d", "-E", "-s", "-a", "--max-args", "--ma
 NPX_ARG = {"-p", "--package", "--registry", "--cache", "--prefix", "-w", "--workspace"}
 SSH_ARG = set("-b -c -D -E -e -F -I -i -J -L -l -m -O -o -p -Q -R -S -W -w".split())
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish"}
-PLAIN_WRAPPERS = {"nohup", "command", "exec", "builtin", "stdbuf", "doas", "chronic", "unbuffer"}
+# wrapper -> its options that take a separate value
+PLAIN_WRAPPERS = {"nohup": set(), "command": set(), "exec": {"-a"}, "builtin": set(), "doas": {"-u", "-C"},
+                  "stdbuf": {"-i", "-o", "-e"}, "chronic": set(), "unbuffer": set(), "setsid": set()}
 DUMPERS = {"env", "printenv", "export", "declare", "typeset", "set", "compgen"}
 UNKNOWN_VALUE = "$(unknown)"
 INTERPRETERS = re.compile(r"^(python[0-9.]*|node|nodejs|perl[0-9.]*|ruby[0-9.]*|php[0-9.]*|deno|bun)$")
@@ -511,6 +518,35 @@ class Cmd:
         self.piped_from = piped_from
 
     @property
+    def env_items(self):
+        """(name, value) for variables the program sees or the command names, set or inherited."""
+        cached = getattr(self, "_env_items", None)
+        if cached is None:
+            names = self.overlay.process_env() if isinstance(self.overlay, View) else set()
+            names.update(m.group(1) for m in VAR_REF.finditer(self.text))
+            cached = []
+            for name in sorted(names):
+                val = var_value(name, self.overlay)
+                if val:
+                    cached.append((name, val))
+            self._env_items = cached
+        return cached
+
+    def resolved(self, current):
+        """A copy whose words have every resolvable expansion replaced by its value."""
+        words = []
+        for w in self.words:
+            if w.literal:
+                words.append(w)
+                continue
+            val, complete = word_value(w, self.overlay, current)
+            words.append(Word(val) if complete else w)
+        out = Cmd(words, self.overlay, self.ssh_host, self.nonliteral, self.opaque, self.xargs, self.piped_from,
+                  self.code)
+        out._env_items = self.env_items
+        return out
+
+    @property
     def argv(self):
         return [w.value for w in self.words]
 
@@ -522,6 +558,155 @@ class Cmd:
     def text(self):
         """argv joined, with the program name reduced to its lower-case base name."""
         return " ".join([self.argv0] + [w.value for w in self.words[1:]])
+
+
+MAX_EXPORTS = 256
+STATIC_INTEREST = (r"KEY|SECRET|TOKEN|PASS|PWD|URL|URI|DSN|HOST|DATABASE|DB|SERVICE|PG[A-Z]|GIT_|MYSQL|REDIS|"
+                   r"MONGO|://|_live_|_test_|@")
+_INTEREST = [re.compile(STATIC_INTEREST, re.I)]
+
+
+def set_interest(packs):
+    """Exported names a pack could care about: the static list, plus every pack's variables and triggers."""
+    extra = [re.escape(v) for p in packs for v in p.vars] + [re.escape(t.strip()) for p in packs for t in p.triggers]
+    _INTEREST[0] = re.compile("|".join([STATIC_INTEREST] + [e for e in extra if e]), re.I)
+
+
+class Scope:
+    """Assignments made on one line, kept once with a version each; a View reads them as of a point."""
+
+    def __init__(self, parent=None):
+        self.parent = parent
+        self.hist = {}
+        self.version = 0
+        self.export_versions = []
+        self.export_names = []
+
+    def set(self, name, value, export=False):
+        prev = self.entry(name, self.version)
+        exported = export or (prev is not None and prev[1])
+        self.version += 1
+        versions, values = self.hist.setdefault(name, ([], []))
+        versions.append(self.version)
+        values.append((value, exported))
+        if exported and _INTEREST[0].search("%s=%s" % (name, value or "")):
+            # only exports a pack could match reach each command's text; bounded so lines stay linear
+            if len(self.export_names) >= MAX_EXPORTS:
+                raise ParseError("too many exported variables")
+            self.export_versions.append(self.version)
+            self.export_names.append(name)
+
+    def entry(self, name, version):
+        found = self.hist.get(name)
+        if found:
+            idx = bisect.bisect_right(found[0], version)
+            if idx:
+                return found[1][idx - 1]
+        return self.parent.entry(name) if self.parent is not None else None
+
+    def view(self):
+        return View(self, self.version)
+
+
+class View:
+    def __init__(self, scope=None, version=0, local=None):
+        self.scope = scope
+        self.version = version
+        self.local = local or {}
+
+    def entry(self, name):
+        if name in self.local:
+            return (self.local[name], True)
+        return self.scope.entry(name, self.version) if self.scope is not None else None
+
+    def get(self, name, default=None):
+        found = self.entry(name)
+        return default if found is None or found[0] is None else found[0]
+
+    def __contains__(self, name):
+        found = self.entry(name)
+        return found is not None and found[0] is not None
+
+    def __getitem__(self, name):
+        found = self.entry(name)
+        if found is None or found[0] is None:
+            raise KeyError(name)
+        return found[0]
+
+    def with_var(self, name, value):
+        local = dict(self.local)
+        local[name] = value
+        return View(self.scope, self.version, local)
+
+    def process_env(self):
+        """Names set on the line that reach the program: exported earlier, or given before it."""
+        names = set(self.local)
+        view = self
+        while view is not None and view.scope is not None:
+            scope = view.scope
+            upto = bisect.bisect_right(scope.export_versions, view.version)
+            names.update(scope.export_names[:upto])
+            view = scope.parent
+            if view is not None:
+                names.update(view.local)
+        return names
+
+
+BRANCH_QUERY = re.compile(r"^git\s+(rev-parse\s+--abbrev-ref\s+HEAD|branch\s+--show-current|"
+                          r"symbolic-ref\s+(-q\s+)?--short\s+HEAD|symbolic-ref\s+--short\s+(-q\s+)?HEAD)$")
+SIMPLE_REF = re.compile(r"^\$(?:\{([_A-Za-z][_0-9A-Za-z]*)\}|([_A-Za-z][_0-9A-Za-z]*))$")
+
+
+def var_value(name, overlay):
+    """A variable: set earlier on the line (unset = empty), else the hook's own environment, else None."""
+    found = overlay.entry(name) if overlay is not None else None
+    if found is not None:
+        return "" if found[0] is None else found[0]
+    return os.environ.get(name)
+
+
+def branch_query(text, current):
+    """The current branch when text is a command that prints it, else None."""
+    if current and text.startswith("$(") and text.endswith(")") and BRANCH_QUERY.match(text[2:-1].strip()):
+        return current
+    if current and text.startswith("`") and text.endswith("`") and BRANCH_QUERY.match(text[1:-1].strip()):
+        return current
+    return None
+
+
+def word_parts(word, overlay, current=None):
+    """[(text, known)] for each part of a word: literal text, or what an expansion resolves to."""
+    out = []
+    for part in word.parts:
+        if not isinstance(part, Exp):
+            out.append((part, True))
+            continue
+        value = branch_query(part, current)
+        if value is None:
+            ref = SIMPLE_REF.match(part)
+            if ref:
+                value = var_value(ref.group(1) or ref.group(2), overlay)
+                if value is not None and ("$" in value or "`" in value):
+                    value = branch_query(value, current)
+        out.append((value, True) if value is not None else ("", False))
+    return out
+
+
+def word_value(word, overlay, current=None):
+    """(value, complete): the word with every expansion resolved; unresolved parts left out."""
+    if word.literal:
+        return word.value, True
+    parts = word_parts(word, overlay, current)
+    return "".join(p for p, _ in parts), all(k for _, k in parts)
+
+
+def word_could_be(word, overlay, verbs):
+    """True when an unresolved part could complete the word to one of verbs."""
+    parts = word_parts(word, overlay)
+    if all(k for _, k in parts):
+        return False
+    rx = re.compile("".join(re.escape(p) if k else ".*" for p, k in parts) + r"\Z", re.I | re.S)
+    return any(rx.match(v) for v in verbs)
 
 
 def assignment(word):
@@ -539,20 +724,9 @@ def skip_options(words, with_arg):
 
 
 def resolve(word, overlay):
-    """The word's value when every $VAR in it was set earlier in the line; else None."""
-    if word.subs:
-        return None
-    missing = []
-
-    def sub(match):
-        if match.group(1) not in overlay:
-            missing.append(match.group(1))
-            return ""
-        return overlay[match.group(1)]
-    value = VAR_REF.sub(sub, word.value)
-    if missing or "$" in value or "`" in value:
-        return None
-    return value
+    """The word's value when every expansion in it resolves; else None."""
+    value, complete = word_value(word, overlay)
+    return value if complete else None
 
 
 def first_name(seg):
@@ -569,13 +743,13 @@ def expand(text, overlay, ssh_host, depth):
     if depth > MAX_DEPTH:
         raise ParseError("nesting too deep")
     out = []
-    running = dict(overlay)
+    scope = Scope(overlay if isinstance(overlay, View) else None)
     for seg in lex(text):
         for body in seg.subs:
-            out.extend(expand(body, running, ssh_host, depth + 1))
+            out.extend(expand(body, scope.view(), ssh_host, depth + 1))
         for w in seg.words:
             for body in w.subs:
-                out.extend(expand(body, running, ssh_host, depth + 1))
+                out.extend(expand(body, scope.view(), ssh_host, depth + 1))
         words = seg.words
         if not words:
             continue
@@ -584,22 +758,26 @@ def expand(text, overlay, ssh_host, depth):
             if head in ("for", "select") and len(words) > 1:
                 # the loop variable takes the listed words; a kill $p then sees where they came from
                 rest = [w.value for w in words[3:]] if len(words) > 2 and words[2].value == "in" else []
-                running[words[1].value] = " ".join(rest) or UNKNOWN_VALUE
+                scope.set(words[1].value, " ".join(rest) or UNKNOWN_VALUE)
             continue
         if head in ("export", "readonly", "declare", "typeset", "local") and words[0].literal:
+            export = head == "export" or any(w.value.startswith("-") and "x" in w.value for w in words[1:])
             for w in words[1:]:
                 pair = assignment(w)
                 if pair:
-                    running[pair[0]] = pair[1]
+                    scope.set(pair[0], pair[1], export)
+                elif export and VARNAME.fullmatch(w.value):
+                    found = scope.entry(w.value, scope.version)
+                    scope.set(w.value, found[0] if found else os.environ.get(w.value), True)
             continue
         if head == "unset" and words[0].literal:
             for w in words[1:]:
-                running.pop(w.value, None)
+                scope.set(w.value, None)
             continue
         if all(assignment(w) for w in words):
             for w in words:
                 key, val = assignment(w)
-                running[key] = val
+                scope.set(key, val)
             continue
         core = list(words)
         while core and core[0].value in KEYWORDS_DROP:
@@ -607,9 +785,9 @@ def expand(text, overlay, ssh_host, depth):
         if core and core[0].value == "read" and core[0].literal:
             for w in core[1:]:
                 if not w.value.startswith("-"):
-                    running[w.value] = "$(read)"
+                    scope.set(w.value, "$(read)")
         piped = first_name(seg.prev)
-        out.extend(unwrap(list(words), dict(running), ssh_host, depth, seg, piped))
+        out.extend(unwrap(list(words), scope.view(), ssh_host, depth, seg, piped))
     return out
 
 
@@ -622,7 +800,7 @@ def unwrap(words, overlay, ssh_host, depth, seg, piped):
     while words:
         pair = assignment(words[0])
         if pair:
-            overlay[pair[0]] = pair[1]
+            overlay = overlay.with_var(pair[0], pair[1])
             words.pop(0)
             continue
         first = words[0]
@@ -635,6 +813,8 @@ def unwrap(words, overlay, ssh_host, depth, seg, piped):
         name = os.path.basename(first.value).lower()
         if name in KEYWORDS_DROP:
             words.pop(0)
+            if name == "time":
+                skip_options(words, {"-o", "-f", "--output", "--format"})
             continue
         if name == "sudo":
             words.pop(0)
@@ -655,20 +835,28 @@ def unwrap(words, overlay, ssh_host, depth, seg, piped):
                     continue
                 pair = assignment(words[0])
                 if pair:
-                    overlay[pair[0]] = pair[1]
+                    overlay = overlay.with_var(pair[0], pair[1])
                     words.pop(0)
                     continue
                 break
             continue
         if name in PLAIN_WRAPPERS:
             words.pop(0)
-            skip_options(words, set())
+            skip_options(words, PLAIN_WRAPPERS[name])
             continue
         if name == "nice":
             words.pop(0)
             skip_options(words, {"-n", "--adjustment"})
             continue
-        if name == "timeout":
+        if name == "caffeinate":
+            words.pop(0)
+            skip_options(words, {"-t", "-w"})
+            continue
+        if name == "ionice":
+            words.pop(0)
+            skip_options(words, {"-c", "-n", "-p", "-P", "-u", "--class", "--classdata", "--pid", "--pgid", "--uid"})
+            continue
+        if name in ("timeout", "gtimeout"):
             words.pop(0)
             skip_options(words, {"-s", "-k", "--signal", "--kill-after"})
             if words:
@@ -766,8 +954,14 @@ def unwrap(words, overlay, ssh_host, depth, seg, piped):
             return [cmd(opaque=not words[1].literal)]
         if INTERPRETERS.match(name):
             code = inline_code(name, words[1:])
+            if code is None and seg is not None and seg.stdin is not None:
+                positional = [w.value for w in words[1:] if not w.value.startswith("-") or w.value == "-"]
+                if not positional or positional[0] == "-":
+                    code = seg.stdin
             if code is not None:
-                return [cmd(opaque=True, code=code)]
+                found = cmd(opaque=True, code=code)
+                found.interp = True
+                return [found]
             return [cmd()]
         if name == "eval":
             if xargs:
@@ -887,10 +1081,56 @@ def worst(envs):
     return max(envs, key=lambda e: ENV_RANK[e])
 
 
+DB_VALUE_OPTS = {"-c", "--command", "-e", "--execute", "-f", "--file", "--eval", "-v", "--set", "--variable",
+                 "-o", "--output", "-L", "--log-file", "-P", "--pset", "-U", "--username", "-p", "--port",
+                 "--user", "--password", "-a", "--pass", "-n", "-r", "-i", "--init-command", "-t", "--table",
+                 "-T", "--exclude-table", "-N", "--exclude-schema", "--schema", "-F", "--format", "-j", "--jobs",
+                 "-Z", "--compress", "-E", "--encoding", "-I", "--index", "-P", "--function", "--role"}
+DB_TARGET_OPTS = {"-h", "--host", "-d", "--dbname", "--uri", "--url", "-S", "--socket"}
+
+
+def unresolved_targets(cmd):
+    """True when a word that names a database target is left unresolved."""
+    words = cmd.words[1:]
+    redis = cmd.argv0 == "redis-cli"
+    if cmd.argv0 == "pg_restore":
+        # its positional is a dump file; only -d names a database
+        words = [w for i, w in enumerate(words) if w.value.startswith("-") or
+                 (i and words[i - 1].value in DB_TARGET_OPTS | DB_VALUE_OPTS)]
+    named = False  # once a database is named literally, later positionals are tables, users or files
+    idx = 0
+    while idx < len(words):
+        w = words[idx]
+        idx += 1
+        val = w.value
+        if val.startswith("-") and len(val) > 1:
+            opt = val.split("=", 1)[0]
+            if "=" in val:
+                if not w.literal and (opt in DB_TARGET_OPTS or (redis and opt == "-u")):
+                    return True
+                continue
+            target = opt in DB_TARGET_OPTS or (redis and opt == "-u")
+            if (target or opt in DB_VALUE_OPTS) and idx < len(words):
+                if target and not words[idx].literal:
+                    return True
+                if opt in ("-d", "--dbname"):
+                    named = True
+                idx += 1
+            continue
+        if not w.literal and not named:
+            return True
+        if redis:
+            return False
+        named = True
+    return False
+
+
 def url_host_env(pack, cmd, by_argv0, config):
     hosts, services = [], []
-    for val in cmd.argv + list(cmd.overlay.values()):
+    for val in cmd.argv + [v for _, v in cmd.env_items]:
         scan_conn(val, hosts, services)
+    if by_argv0 and unresolved_targets(cmd):
+        hosts.append("?")
     if by_argv0:
         argv = cmd.argv
         for idx, arg in enumerate(argv[1:], 1):
@@ -1402,7 +1642,7 @@ def expanded(cmd):
 
 def pack_text(pack, cmd, by_argv0):
     lines = [cmd.text]
-    lines.extend("%s=%s" % kv for kv in sorted(cmd.overlay.items()))
+    lines.extend("%s=%s" % kv for kv in cmd.env_items)
     if by_argv0:
         for var in pack.vars:
             if var not in cmd.overlay and os.environ.get(var):
@@ -1437,18 +1677,109 @@ def prints_secret(cmd, pack):
     return False
 
 
+VERB_WORDS = {"git": (("push", "send-pack"), 1, GIT_GLOBAL_ARG | {"-c"}),
+              "gh": (("pr", "merge", "api"), 2, FORGE_VALUE),
+              "glab": (("mr", "merge", "accept", "api"), 2, FORGE_VALUE)}
+HTTP_CLIENTS = {"curl", "wget", "http", "https", "xh", "xhs", "httpie"}
+MERGE_URL = re.compile(r"(?i)/(pulls|merge_requests)/[^/\s]+/merge\b")
+EXEC_CALL = re.compile(r"\b(system|popen|exec[A-Za-z_]*|spawn[A-Za-z_]*|subprocess|check_output|check_call|"
+                       r"Popen|shell_exec|passthru|proc_open|Open3|child_process|Command)\b|`|%x")
+NET_CALL = re.compile(r"\b(urlopen|requests\.|fetch\s*\(|http\.client|axios|https?\.request|Net::HTTP|"
+                      r"curl_exec|file_get_contents|LWP|HTTP::Tiny|httpx|aiohttp)")
+STR_LIT = re.compile(r"'((?:[^'\\\n]|\\.)*)'|\"((?:[^\"\\\n]|\\.)*)\"|`([^`]*)`")
+LIST_LIT = re.compile(r"\[([^\[\]]*)\]")
+
+
+def verb_unknown(cmd):
+    """True when a verb position holds a word with an unresolved part that could make it a guarded verb."""
+    spec = VERB_WORDS.get(cmd.argv0)
+    if not spec:
+        return False
+    verbs, count, with_arg = spec
+    words, seen = list(cmd.words[1:]), 0
+    while words and seen < count:
+        w = words.pop(0)
+        if w.literal and w.value.startswith("-"):
+            if w.value in with_arg and words:
+                words.pop(0)
+            continue
+        seen += 1
+        if not w.literal and word_could_be(w, cmd.overlay, verbs):
+            return True
+    return False
+
+
+def http_is_write(cmd):
+    """An HTTP client call that sends a body or a method other than GET or HEAD."""
+    if cmd.argv0 == "curl":
+        return not curl_is_read(cmd)
+    args = cmd.argv[1:]
+    if cmd.argv0 == "wget":
+        for idx, arg in enumerate(args):
+            if arg.startswith(("--post-data", "--post-file", "--body-data", "--body-file")):
+                return True
+            if arg.startswith("--method"):
+                method = arg.split("=", 1)[1] if "=" in arg else (args[idx + 1] if idx + 1 < len(args) else "")
+                if method.upper() not in ("GET", "HEAD"):
+                    return True
+        return False
+    positional = [a for a in args if not a.startswith("-")]
+    if positional and positional[0].upper() in ("POST", "PUT", "PATCH", "DELETE"):
+        return True
+    return any(re.match(r"^[^=:/@]+(:=|=|@)", a) and "==" not in a for a in positional[1:])
+
+
+def code_strings(code):
+    """String literals in interpreter code, and list literals of strings joined as a command line."""
+    out = []
+    for m in STR_LIT.finditer(code):
+        out.append(next((g for g in m.groups() if g is not None), ""))
+    for m in LIST_LIT.finditer(code):
+        parts = [next((g for g in groups if g), "") for groups in STR_LIT.findall(m.group(1))]
+        rest = STR_LIT.sub("", m.group(1))
+        if parts and not rest.strip(" ,\t\n"):
+            out.append(" ".join(shlex.quote(p) for p in parts))
+    return out[:200]
+
+
+def judge_code(cmd, packs):
+    """Interpreter code: the strings it hands to a process call are judged as commands."""
+    code = cmd.code
+    if not EXEC_CALL.search(code):
+        if NET_CALL.search(code) and gate_words(code, packs):
+            return [("ask", "-", "unknown", "code")], []
+        return [], []
+    more = []
+    for text in code_strings(code):
+        if gate_words(text, packs):
+            try:
+                more.extend(expand(text, cmd.overlay, cmd.ssh_host, 1))
+            except ParseError:
+                pass
+    found = [("ask", "-", "unknown", "code")] if gate_words(code, packs) else []
+    return found, more
+
+
 def judge_cmd(cmd, packs, config, state, raw):
     """Return ([(decision, pack, env, cls)], more Cmds to judge) for one simple command."""
     if cmd.opaque:
+        if cmd.code is not None and getattr(cmd, "interp", False):
+            return judge_code(cmd, packs)
         if gate_words(raw if cmd.code is None else cmd.code, packs):
             return [("deny", "-", "unknown", "opaque")], []
         return [], []
-    argv_text = cmd.text
-    plain = argv_text + "\n" + "\n".join("%s=%s" % kv for kv in sorted(cmd.overlay.items()))
+    orig = cmd
+    env_text = "\n".join("%s=%s" % kv for kv in cmd.env_items)
     if cmd.nonliteral:
-        if gate(plain, packs):
+        if gate(cmd.text + "\n" + env_text, packs):
             return [("deny", "-", "unknown", "non-literal")], []
         return [], []
+    cmd = cmd.resolved(state["current"])
+    argv_text = cmd.text
+    plain = argv_text + "\n" + orig.text + "\n" + env_text
+    out = []
+    if verb_unknown(cmd):
+        out.append(("ask", "-", "unknown", "non-literal-verb"))
     more = []
     if cmd.argv0 == "git":
         sub, args, _, shell = git_resolve(cmd, state)
@@ -1462,22 +1793,23 @@ def judge_cmd(cmd, packs, config, state, raw):
             alias = config_alias(args)
             if alias:
                 state["aliases"][alias[0]] = alias[1]
-    wide = expanded(cmd)
-    out = []
+    wide = expanded(orig)
     for pack in packs:
         by_argv0 = cmd.argv0 in pack.argv0
-        if prints_secret(cmd, pack):
+        if prints_secret(orig, pack):
             out.append(("deny", pack.name, "unknown", "secrets"))
             continue
         if not by_argv0 and not any(rx.search(plain) for rx in pack.text):
             continue
         text = pack_text(pack, cmd, by_argv0)
         env = pack_env(pack, cmd, text, by_argv0, config, state)
-        if any(rx.search(text) or rx.search(wide) for rx in pack.secrets):
+        if any(rx.search(text) or rx.search(wide) or rx.search(orig.text) for rx in pack.secrets):
             out.append(("deny", pack.name, env, "secrets"))
             continue
-        if any(rx.search(text) or rx.search(wide) for rx in pack.deny) or \
-                (pack.extract == "git-ref" and cmd.argv0 in ("gh", "glab") and forge_merge(cmd, config)):
+        merge = pack.extract == "git-ref" and (
+            (cmd.argv0 in ("gh", "glab") and forge_merge(cmd, config)) or
+            (cmd.argv0 in HTTP_CLIENTS and MERGE_URL.search(argv_text) and http_is_write(cmd)))
+        if any(rx.search(text) or rx.search(wide) for rx in pack.deny) or merge:
             out.append(("deny", pack.name, env, "deny-rule"))
             continue
         cls = "read" if any(rx.search(argv_text) for rx in pack.read) else "write"
@@ -1494,6 +1826,7 @@ def judge(command, config, cwd):
     if len(command.encode("utf-8", "replace")) > MAX_BYTES:
         return ("ask", "-", "unknown", "too-long")
     packs = load_packs(config, cwd)
+    set_interest(packs)
     hit = gate(command, packs)
     if not hit and "$" not in command and "`" not in command:
         return ("allow", "-", "-", "-")

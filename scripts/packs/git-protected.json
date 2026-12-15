@@ -13,7 +13,6 @@
   "deny": [
     "^gh\\s+pr\\s+merge(\\s|$)",
     "^glab\\s+mr\\s+merge(\\s|$)",
-    "(?i)^(curl|wget|http|https|xh)\\b.*/(pulls|merge_requests)/[^/\\s]+/merge\\b",
     "(?m)^ONBELAY_ALLOW_PUSH="
   ],
   "mcp_read": []

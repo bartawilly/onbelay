@@ -1,10 +1,10 @@
 {
   "name": "stripe",
   "version": 1,
-  "triggers": ["stripe"],
+  "triggers": ["stripe", "sk_live", "rk_live"],
   "match": {
     "argv0": ["stripe"],
-    "text": ["api\\.stripe\\.com", "\\.config/stripe"],
+    "text": ["api\\.stripe\\.com", "\\.config/stripe", "\\b[sr]k_live_[0-9A-Za-z]", "(?m)^STRIPE_[A-Z_]*KEY="],
     "mcp": ["mcp__*stripe*"]
   },
   "env": {

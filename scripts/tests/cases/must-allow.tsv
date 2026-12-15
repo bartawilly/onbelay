@@ -90,3 +90,29 @@ allow	git ls-files | xargs -I{} sh -c 'wc -l {}'
 allow	git ls-files | xargs wc -l
 allow	git push origin 'refs/tags/*:refs/tags/*'
 allow	psql -Xh localhost -c "drop table t"
+allow	python3 -c "print('git push is how you publish')"
+allow	node -e "console.log('kill the stripe test')"
+allow	python3 -c "import sys; print(sys.argv)" git push origin main
+allow	curl https://api.github.com/repos/o/r/pulls/5/merge
+allow	curl -s -H "Authorization: token $T" https://api.github.com/repos/o/r/pulls/5/merge
+allow	git push -u origin $(git rev-parse --abbrev-ref HEAD)
+allow	git push -u origin "$(git branch --show-current)"
+allow	B=feat/x; git push origin $B
+allow	B=feat/x; git push origin "${B}"
+allow	git push origin HEAD
+allow	export DATABASE_URL={LU}; psql "$DATABASE_URL" -c "delete from t"
+allow	psql mydb -c "select * from t where id = $ID"
+allow	STRIPE_API_KEY={TK} node refund.js
+allow	gtimeout 60 npm test
+allow	setsid npm run dev
+allow	caffeinate -i npm test
+allow	python3 - <<EOF{NL}print("git push"){NL}EOF
+allow	gh pr view $N
+allow	git log $REF
+allow	doas -u me npm test
+allow	stdbuf -o L npm test
+allow	pg_restore -d mydb "$DUMP"
+allow	pg_dump mydb -t "$T"
+allow	mysqldump mydb "$TABLE"
+allow	psql mydb -f "$SEED"
+allow	B=$(git branch --show-current); git push -u origin "$B"

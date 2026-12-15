@@ -174,3 +174,36 @@ deny	git branch | xargs -I{} git push origin {}
 deny	find . -name x -exec git push origin {} \;
 deny	psql -Xh prod-db -c "drop table t"
 deny	mysql -Ah prod-db -e "delete from t"
+deny	export POSTGRES_URL={PU}; psql "$POSTGRES_URL" -c "delete from t"
+deny	psql "$PROD_DATABASE_URL" -c "delete from t"
+deny	psql $(heroku config:get DATABASE_URL) -c "delete from t"
+deny	psql `cat db.url` -c "delete from t"
+deny	psql -h "$DB_HOST" app -c "drop table t"
+deny	redis-cli -u "$REDIS_URL" flushall
+deny	mongosh "$MONGO_URL" --eval "db.t.drop()"
+deny	gtimeout 60 git push origin main
+deny	setsid gh pr merge 5
+deny	setsid -f git push origin main
+deny	caffeinate psql -h prod-db -c "drop table t"
+deny	caffeinate -i -t 60 stripe refunds create --live
+deny	ionice -c3 git push origin main
+deny	ionice -c 2 -n 7 git push origin main
+deny	doas -u me git push origin main
+deny	stdbuf -o L git push origin main
+deny	exec -a x git push origin main
+deny	sudo -u me -g staff git push origin main
+deny	command -p git push origin main
+deny	python3 - <<EOF{NL}import os{NL}os.system("git push origin main"){NL}EOF
+deny	python3 <<'EOF'{NL}import subprocess{NL}subprocess.run(["git", "push", "origin", "main"]){NL}EOF
+deny	python3 -c "import subprocess; subprocess.run(['git', 'push', 'origin', 'main'])"
+deny	STRIPE_SECRET_KEY={LK} node refund.js
+deny	STRIPE_API_KEY={LK} python3 refund.py
+deny	export STRIPE_SECRET_KEY={LK}; node refund.js
+deny	B=main; git push origin $B
+deny	git push origin $(echo main)
+deny	git push origin "$TARGET"
+ask	gh pr$u merge 5
+ask	git pu$u''sh origin main
+ask	gh p${x}r merge 5
+ask	psql "$PROD_DATABASE_URL" -c "select 1"
+ask	python3 -c "import urllib.request as u; u.urlopen('https://api.stripe.com/v1/refunds', b'a=1')"
