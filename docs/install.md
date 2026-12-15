@@ -4,6 +4,8 @@ Two steps: add the kit to your agent, then run the `setup` skill inside your pro
 
 Requirements: Python 3.8 or newer and git. Nothing else is installed.
 
+This page covers installing and removing. For the whole path, from install to a first unattended run and the commands you use every day, see [Getting started](getting-started.md).
+
 ## 1. Add the kit
 
 ### Claude Code: plugin (skills, agents and hooks)
@@ -69,6 +71,8 @@ python3 .onbelay/bin/session-start.py --text
 ```
 
 To see the gates work without touching your project, run `make prove` in the kit: seven scripted scenarios in a temp folder, about a second.
+
+Next: [fill the ledger and start a run](getting-started.md#3-fill-the-ledger).
 
 ## Remove
 

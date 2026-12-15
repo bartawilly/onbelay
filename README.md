@@ -26,7 +26,11 @@ https://github.com/user-attachments/assets/cfac4c94-3ad7-445c-9d31-1d3ad9eea6d9
 
 onbelay is a harness you add to a repository so coding agents can work through a backlog while nobody watches. You get skills that tell agents how to work, a guard hook that refuses the production writes it recognises, and checks for CI and git hooks that fail a pull request when the work is not what it claims. You come back to a brief and branches to merge. It is for engineers who already use a coding agent and are tired of watching it.
 
-## Install
+## Quick start
+
+From nothing to a first unattended run in six steps. [Getting started](docs/getting-started.md) is the long version, with what each step prints and what to do when it does not.
+
+**1. Install.** Once per machine. Needs Python 3.8 or newer and git; nothing else is installed.
 
 ```
 # Claude Code: skills, agents and hooks
@@ -41,13 +45,60 @@ codex plugin add onbelay@onbelay
 npx skills add bartawilly/onbelay
 ```
 
-Then, inside your project, ask the agent to **run the `setup` skill** (`/onbelay:setup` on Claude Code). It looks at the project, asks a few questions with defaults, and writes `onbelay.config.json`, a short block in `AGENTS.md` and the `.onbelay/` folder. Git hooks and a CI workflow are added only if you accept them. Running it again changes nothing, and it can be [removed](#uninstall).
+- Only Claude Code gets the hooks (the guard and the loop). Other agents get the skills plus the git and CI gates.
+- `npx skills add` copies the skills but not the gate scripts. Clone the kit and point `ONBELAY_KIT` at it first: see the [install guide](docs/install.md).
+- The Claude Code and `npx skills` commands were run against this GitHub URL ([receipt](docs/receipts/2026-12-15-url-install.md)); setup and Codex were run from a local path ([receipt](docs/receipts/2026-12-15-install.md)).
+
+**2. Switch it on in one project.** Open your agent in the project and type:
+
+```
+/onbelay:setup
+```
+
+On another agent, ask it to "run the onbelay setup skill". It looks at the project and asks a few questions with defaults: your test commands, which paths are risky, which database hosts are production, whether to add git hooks and a CI workflow. Then it writes `onbelay.config.json`, a short block in `AGENTS.md` and the `.onbelay/` folder. Running it again changes nothing, and it can be [removed](#uninstall).
 
 **Setup is what switches onbelay on.** In a project without `onbelay.config.json` the guard and the away loop do nothing, so installing the plugin never changes how your other repositories behave, and away mode refuses to start there.
 
-- Needs Python 3.8 or newer and git. Nothing else is installed.
-- `npx skills add` copies the skills but not the gate scripts. Clone the kit and point `ONBELAY_KIT` at it first: see [docs/install.md](docs/install.md).
-- The Claude Code and `npx skills` commands were run against this GitHub URL ([receipt](docs/receipts/2026-12-15-url-install.md)); setup and Codex were run from a local path ([receipt](docs/receipts/2026-12-15-install.md)).
+**3. Give it work.** One line per item, each with a tier (`LIGHT`, `UI`, `STANDARD` or `DEEP`: [what they mean](#how-one-change-moves)):
+
+```
+python3 .onbelay/bin/ledger.py add "Reject blank member names" --tier STANDARD
+python3 .onbelay/bin/ledger.py add "Document the balances endpoint" --tier LIGHT
+python3 .onbelay/bin/ledger.py list
+```
+
+Or describe the work to the agent and ask it to add the items. They are taken top to bottom. If your work is in Jira, ClickUp, Linear or GitHub Issues, see [Start from your tracker](#start-from-your-tracker).
+
+**4. Walk away.**
+
+```
+/onbelay:autonomy away
+```
+
+The agent arms the loop and starts the first ready item. It goes on until the list is done, a cap in the `away` section of the config is reached, or it stops making progress.
+
+**Unattended means no permission prompts.** If the agent stops to ask whether it may run a command, the run waits for you. The recorded session ran Claude Code headless with its tools allowed up front:
+
+```
+claude -p "Run /onbelay:autonomy away and work the ledger until it is done." \
+  --permission-mode acceptEdits \
+  --allowedTools "Bash Read Edit Write Glob Grep Skill" \
+  --max-budget-usd 15
+```
+
+That allow-list lets the agent run any shell command, judged by the guard; the guard is a seatbelt, so use a repository you can reset and a credential that cannot write to production. In an interactive session, `/permissions` sets the same allow rules.
+
+**5. Come back.**
+
+```
+/onbelay:autonomy back
+```
+
+It prints the brief: what was built, with a commit id for each item; which questions wait for you; which branches are ready to merge; what was not started. A loop that ended on its own has already saved it as `.onbelay/AWAY-BRIEF.md`.
+
+**6. Answer, review, merge.** Each question is a card in `.onbelay/questions/open/`. Write your answer under `## Answer`, or tell the agent, then run `python3 .onbelay/bin/ledger.py card close Q-0001` to free the item it blocked. Review the branches and merge them yourself: agents do not merge.
+
+Want to watch a run before trusting it with your code? [Try it on the demo app first](docs/getting-started.md#try-it-on-the-demo-app-first).
 
 ## What you get
 
@@ -60,6 +111,50 @@ Then, inside your project, ask the agent to **run the `setup` skill** (`/onbelay
 - **A capped footprint.** The text loaded into every session is capped in bytes, and the kit's own CI fails over the cap.
 
 Every rule says what checks it: CI, a git hook, an agent hook (Claude Code in this version) or skill text the agent is asked to follow. The list is under [Enforced vs advised](#enforced-vs-advised).
+
+## Everyday use
+
+| To | Type |
+|---|---|
+| Start an unattended run | `/onbelay:autonomy away` |
+| End it and see the brief | `/onbelay:autonomy back` |
+| Ask where things stand | `/onbelay:autonomy status` |
+| Stop for now, then pick up in a later session | `/onbelay:autonomy pause`, `/onbelay:autonomy resume` |
+| Add an item | `python3 .onbelay/bin/ledger.py add "TITLE" --tier TIER [--deps L-001,L-002]` |
+| See the list, or the next item | `python3 .onbelay/bin/ledger.py list`, `python3 .onbelay/bin/ledger.py next` |
+| Close an answered question | `python3 .onbelay/bin/ledger.py card close Q-0001` |
+| Check the ledger and the config | `python3 .onbelay/bin/ledger.py check`, `python3 .onbelay/bin/validate.py config` |
+| Refresh after upgrading the kit | `/onbelay:setup` |
+| Remove onbelay from the project | [Uninstall](#uninstall) |
+
+The slash commands belong to Claude Code. On another agent, ask for the same verb in words ("use the onbelay autonomy skill: away"); no hook runs there, so the loop is the agent following the skill. The ledger, the cards and the brief are local files that git ignores. There is no remove command for an item: edit `.onbelay/ledger.md`, then run `ledger.py check`.
+
+## Start from your tracker
+
+Jira, ClickUp, Linear, GitHub Issues: onbelay has no sync with any of them and never writes to them on its own. The ledger is a plain file, so the agent fills it from your tickets.
+
+1. **Give the agent your tickets.** Connect your tracker's connector to the agent, or paste the tickets into the chat.
+2. **Turn them into ledger items.** Paste this, with your board or filter filled in:
+
+   ```
+   Read my open tickets in <board or filter>: at most 10, smallest first.
+   Add each one to the onbelay ledger:
+     python3 .onbelay/bin/ledger.py add "<KEY> <title>" --tier <TIER> [--deps <L-ids>]
+   Rules:
+   - Start the title with the ticket key. No " | " in a title.
+   - TIER is LIGHT, UI, STANDARD or DEEP. Judge it from the paths the ticket will
+     touch and tiers.floor in onbelay.config.json. When unsure, take the higher one.
+   - If a ticket needs another one first, add that one first and pass its id in --deps.
+   - Do not guess what a vague ticket means. Add it, then park the question:
+     python3 .onbelay/bin/ledger.py card new --blocks <L-id> --kind scope --title "<the question>"
+   - Do not start any work. When you are done, show me:
+     python3 .onbelay/bin/ledger.py list
+   ```
+
+3. **Read the list, then walk away:** `/onbelay:autonomy away`. A vague ticket shows as `blocked` with a card: it waits for you and the rest goes ahead.
+4. **Report back.** When you return, ask the agent to comment on each ticket with its branch and commit id. The tracker changes only when you ask; moving tickets to done is yours, after the merge.
+
+The prompt for step 4, and what to pick for a first run (how many tickets, which repository, what the one recorded session cost), are in [Getting started](docs/getting-started.md#start-from-your-tracker).
 
 ## How one change moves
 
@@ -242,7 +337,7 @@ npx skills remove autonomy design-gate evidence grounding memory orchestration r
 
 ## More
 
-[Install guide](docs/install.md) | [Roadmap](docs/roadmap.md) | [Receipts](docs/receipts/) | [Changelog](CHANGELOG.md) | [Contributing](CONTRIBUTING.md) | [Security](SECURITY.md) | [Support](SUPPORT.md) | [Discussions](https://github.com/bartawilly/onbelay/discussions)
+[Getting started](docs/getting-started.md) | [Install guide](docs/install.md) | [Roadmap](docs/roadmap.md) | [Receipts](docs/receipts/) | [Changelog](CHANGELOG.md) | [Contributing](CONTRIBUTING.md) | [Security](SECURITY.md) | [Support](SUPPORT.md) | [Discussions](https://github.com/bartawilly/onbelay/discussions)
 
 ## Licence
 

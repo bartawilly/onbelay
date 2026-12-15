@@ -1,6 +1,6 @@
 # Receipt: a real unattended session (2026-12-15)
 
-A real Claude Code session (headless `claude -p`, plugin loaded with `--plugin-dir`, `--max-budget-usd 15`) on a fresh copy of `examples/demo-app` after `setup` ran. The only instruction: arm away mode and work the ledger; park questions as cards.
+A real Claude Code session (headless `claude -p`, plugin loaded with `--plugin-dir`, `--max-budget-usd 15`) on a fresh copy of `examples/demo-app` after `setup` ran. The only instruction: arm away mode and work the ledger; park questions as cards. Tools were allowed up front, so no permission prompt could stop the run: `--permission-mode acceptEdits --allowedTools "Bash Read Edit Write Glob Grep Skill" --max-budget-usd 15`.
 
 | Measure | Value |
 |---|---|
