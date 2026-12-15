@@ -22,6 +22,15 @@ BLOCK = load_rows("must-block.tsv")
 ALLOW = load_rows("must-allow.tsv")
 
 
+def load_mcp_rows():
+    with open(os.path.join(CASES, "mcp.tsv"), encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    return [(num, *line.split("\t", 2)) for num, line in enumerate(lines[1:], 2) if not line.startswith("#")]
+
+
+MCP_ROWS = load_mcp_rows()
+
+
 class Base(TempCase):
     def setUp(self):
         super().setUp()
@@ -44,10 +53,10 @@ class Base(TempCase):
 class Rows(Base):
     def test_row_counts(self):
         # the first 42 block rows and 40 allow rows are DESIGN s5; the rest are bypass classes
-        self.assertEqual(len(BLOCK), 274)
-        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 253)
-        self.assertEqual(sum(1 for r in BLOCK if r[1] == "ask"), 21)
-        self.assertEqual(len(ALLOW), 153)
+        self.assertEqual(len(BLOCK), 356)
+        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 324)
+        self.assertEqual(sum(1 for r in BLOCK if r[1] == "ask"), 32)
+        self.assertEqual(len(ALLOW), 202)
 
     def test_must_block(self):
         for num, expect, command in BLOCK:
@@ -212,6 +221,26 @@ class Mcp(Base):
 
     def test_unmatched_tool_passes(self):
         self.assertEqual(self.mcp("mcp__weather__get_forecast"), "allow")
+
+    def test_mcp_rows(self):
+        self.assertEqual(len(MCP_ROWS), 41)
+        for num, expect, tool, args in MCP_ROWS:
+            with self.subTest(row=num):
+                proc = self.hook({"tool_name": tool, "tool_input": json.loads(args)})
+                self.assertExit(proc, 0)
+                got = json.loads(proc.stdout)["hookSpecificOutput"]["permissionDecision"] if proc.stdout else "allow"
+                self.assertEqual(got, expect, "row %d: %s %s" % (num, tool, args))
+
+    def test_family_env_from_config(self):
+        cfg = dict(NODE_CONFIG)
+        cfg["protect"] = dict(NODE_CONFIG["protect"], mcp_env={"supabase": "test", "vercel": "staging"})
+        write(os.path.join(self.proj, "onbelay.config.json"), json.dumps(cfg))
+        self.assertEqual(self.hook_mcp("mcp__claude_ai_Supabase__execute_sql", {"query": "delete from t"}), "allow")
+        self.assertEqual(self.hook_mcp("mcp__vercel__request_promote", {}), "ask")
+
+    def hook_mcp(self, tool, args):
+        proc = self.hook({"tool_name": tool, "tool_input": args})
+        return json.loads(proc.stdout)["hookSpecificOutput"]["permissionDecision"] if proc.stdout else "allow"
 
 
 class Extra(Base):
@@ -433,6 +462,130 @@ class EnvResolution(Base):
         proc = self.bash('psql "$APP_DB" -c "delete from t"', env=dict(self.env, APP_DB=fill("{PU}")))
         self.assertExit(proc, 0)
         self.assertIn('"deny"', proc.stdout)
+
+
+class ProjectFiles(Base):
+    """Package scripts, Makefile recipes and the project's .env are read (never printed) and judged."""
+
+    def expect(self, command, code, **env):
+        proc = self.check(fill(command), env=dict(self.env, **env))
+        self.assertExit(proc, code)
+
+    def test_package_scripts(self):
+        scripts = {"db:push": "drizzle-kit push", "migrate:prod": fill("DATABASE_URL={PU} prisma migrate deploy"),
+                   "test": "jest", "predeploy": "git push origin main", "deploy": "echo ok",
+                   "chain": "pnpm run db:push", "dev": "next dev"}
+        write(os.path.join(self.proj, "package.json"), json.dumps({"name": "x", "scripts": scripts}))
+        for cmd in ("pnpm run db:push", "pnpm db:push", "npm run migrate:prod", "yarn migrate:prod",
+                    "npm run deploy", "bun run db:push", "pnpm run chain", "yarn run db:push"):
+            with self.subTest(cmd=cmd):
+                self.expect(cmd, 1)
+        for cmd in ("npm test", "pnpm dev", "npm run dev", "pnpm run missing"):
+            with self.subTest(cmd=cmd):
+                self.expect(cmd, 0)
+        write(os.path.join(self.proj, ".env"), fill("DATABASE_URL={LU}\n"))
+        self.expect("pnpm run db:push", 0)
+
+    def test_makefile_recipes(self):
+        text = ("DB ?= %s\n\nreset:\n\t@psql $(DB) -c \"drop schema public cascade\"\n\ntest:\n\tnpm test\n\n"
+                "deploy: build\n\tgit push origin main\n\nbuild:\n\techo building\n" % fill("{PU}"))
+        write(os.path.join(self.proj, "Makefile"), text)
+        for cmd in ("make reset", "make", "make deploy", "make -C . reset"):
+            with self.subTest(cmd=cmd):
+                self.expect(cmd, 1)
+        for cmd in ("make test", "make build", "make -n deploy", "make missing"):
+            with self.subTest(cmd=cmd):
+                self.expect(cmd, 0)
+
+    def test_dotenv_for_tools_that_load_it(self):
+        write(os.path.join(self.proj, ".env"), fill("# local\nexport DATABASE_URL=\"{LU}\"\n"))
+        for cmd in ("npx prisma migrate dev", "pnpm exec drizzle-kit push", "alembic upgrade head",
+                    "dbmate up", "sqlx migrate run"):
+            with self.subTest(cmd=cmd):
+                self.expect(cmd, 0)
+        self.expect("npx prisma migrate dev", 1, DATABASE_URL=fill("{PU}"))
+        self.expect("source .env && npx prisma migrate dev", 1)
+        write(os.path.join(self.proj, ".env.local"), fill("DATABASE_URL={PU}\n"))
+        self.expect("pnpm exec drizzle-kit push", 1)
+        self.expect("npx knex migrate:latest", 1)
+        proc = self.check("npx prisma migrate dev")
+        self.assertNotIn("localhost", proc.stdout + proc.stderr)
+
+    def test_following_files_stays_bounded_and_fast(self):
+        import sys
+        import time
+        from _support import SCRIPTS
+        sys.path.insert(0, SCRIPTS)
+        import _lib
+        import protect
+        fan = " && ".join(["pnpm run a"] * 10)
+        scripts = {"a": fan.replace("run a", "run b"), "b": fan.replace("run a", "run c"),
+                   "c": fan.replace("run a", "run d"), "d": fan.replace("run a", "run e"),
+                   "e": fan.replace("run a", "run f"), "f": "drizzle-kit push", "x": "echo x"}
+        write(os.path.join(self.proj, "package.json"), json.dumps({"scripts": scripts}))
+        write(os.path.join(self.proj, "Makefile"), "".join("t%d: t%d\n\techo %d\n" % (n, n + 1, n) for n in range(300)))
+        config = _lib.load_config(self.proj)
+        for command in ("pnpm run a", "make t0", "pnpm run x; " * 600 + "make t1"):
+            with self.subTest(command=command[:30]):
+                start = time.perf_counter()
+                protect.judge(command, config, self.proj)
+                took = time.perf_counter() - start
+                self.assertLess(took, 0.2, "%.3f s for %r" % (took, command[:40]))
+        # more than can be followed is not judged as harmless: it asks
+        self.assertEqual(protect.judge("pnpm run a", config, self.proj)[0], "ask")
+        self.assertEqual(protect.judge("pnpm run x", config, self.proj)[0], "allow")
+
+    def test_host_and_database_pairs(self):
+        cfg = dict(NODE_CONFIG)
+        cfg["protect"] = {"hosts": {"production": ["db.prod.internal", "10.0.0.5"],
+                                    "staging": ["db.prod.internal/testdb", {"host": "10.0.0.5", "db": "testdb"}]}}
+        write(os.path.join(self.proj, "onbelay.config.json"), json.dumps(cfg))
+        self.expect('psql -h db.prod.internal testdb -c "delete from t"', 3)
+        self.expect('psql postgres://u@10.0.0.5/testdb -c "delete from t"', 3)
+        self.expect('psql postgres://u@10.0.0.5:5432/testdb?sslmode=require -c "delete from t"', 3)
+        self.expect('psql postgres://u@10.0.0.5/app -c "delete from t"', 1)
+        self.expect('psql -h db.prod.internal app -c "delete from t"', 1)
+        self.expect('psql -h db.prod.internal -c "delete from t"', 1)
+
+    def test_test_hosts_allow_writes_and_production_wins(self):
+        cfg = dict(NODE_CONFIG)
+        cfg["protect"] = {"hosts": {"production": ["db.prod.internal", "both.internal"],
+                                    "test": ["ci-db", "db.prod.internal/scratch", "both.internal"]}}
+        write(os.path.join(self.proj, "onbelay.config.json"), json.dumps(cfg))
+        self.expect('psql -h ci-db app -c "delete from t"', 0)
+        self.expect('psql postgres://u@db.prod.internal/scratch -c "delete from t"', 0)
+        self.expect('psql postgres://u@db.prod.internal/app -c "delete from t"', 1)
+        self.expect('psql -h both.internal app -c "delete from t"', 1)
+
+    def test_infra_on_whether_or_not_the_defaults_list_it(self):
+        import sys
+        from _support import SCRIPTS
+        sys.path.insert(0, SCRIPTS)
+        import _lib
+        import protect
+        saved = list(_lib.DEFAULTS["protect"]["packs"])
+        try:
+            for defaults in (saved, [p for p in saved if p != "infra"] + ["infra"]):
+                _lib.DEFAULTS["protect"]["packs"] = defaults
+                config = _lib.load_config(self.proj)
+                names = protect.pack_names(config)
+                self.assertEqual(names.count("infra"), 1, defaults)
+                self.assertEqual(protect.judge("terraform destroy", config, self.proj)[0], "deny")
+            config = _lib.load_config(self.proj)
+            config["protect"]["packs"] = ["stripe"]
+            self.assertNotIn("infra", protect.pack_names(config))
+        finally:
+            _lib.DEFAULTS["protect"]["packs"] = saved
+
+    def test_host_entries_with_a_url_or_password_are_refused(self):
+        for bad in ("postgres://u@db/app", "u:secret@db", {"host": "db", "db": "a:b@c"}):
+            cfg = dict(NODE_CONFIG)
+            cfg["protect"] = {"hosts": {"staging": [bad]}}
+            write(os.path.join(self.proj, "onbelay.config.json"), json.dumps(cfg))
+            with self.subTest(bad=bad):
+                proc = self.check("ls")
+                self.assertExit(proc, 1)
+                self.assertIn("config-invalid", proc.stdout)
 
 
 class Limits(Base):

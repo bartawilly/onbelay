@@ -271,6 +271,88 @@ deny	DATABASE_URL={PU} bin/rails db:migrate
 deny	source .env && rails db:migrate
 deny	npx dotenv -e .env.production -- prisma migrate deploy
 deny	npx env-cmd -f .env.production prisma migrate deploy
+deny	goose postgres "$DATABASE_URL" down
+deny	goose postgres "$PROD_URL" up
+deny	goose postgres {PU} reset
+deny	GOOSE_DRIVER=postgres GOOSE_DBSTRING={PU} goose up
+deny	migrate -database {PU} -path db/migrations up
+deny	migrate -database "$PROD_URL" -path db drop -f
+deny	dbmate --url {PU} drop
+deny	dbmate up
+deny	atlas schema apply --url {PU} --to file://schema.hcl
+deny	atlas migrate apply --url "$DB"
+deny	sqlx migrate run --database-url {PU}
+deny	sqlx database drop
+deny	mysql "$PROD_DB" -e "delete from t"
+deny	docker compose exec app psql -h prod-db -c "drop table t"
+deny	docker exec -it web psql {PU} -c "delete from t"
+deny	docker compose run --rm app npx prisma migrate deploy
+deny	docker-compose exec -T app git push origin main
+deny	python manage.py flush --noinput
+deny	python3 manage.py reset_db
+deny	./manage.py dbshell
+deny	rails console -e production
+deny	bin/rails c -e production
+deny	RAILS_ENV=production rails runner "User.delete_all"
+deny	rails db:drop
+deny	rails db:schema:load
+deny	rails db:reset
+deny	kubectl apply -f deploy.yaml
+deny	kubectl --context prod-cluster delete pod x
+deny	kubectl -n production scale deploy web --replicas=0
+deny	kubectl rollout restart deploy/web
+deny	kubectl exec -it web -- sh
+deny	terraform apply -auto-approve
+deny	terraform destroy
+deny	tofu apply
+deny	helm upgrade --install web ./chart
+deny	helm uninstall web
+deny	pulumi up --yes
+deny	pulumi destroy
+deny	vercel --prod
+deny	vercel deploy --prod
+deny	vercel promote https://x.vercel.app
+deny	vercel rollback
+deny	netlify deploy --prod
+deny	fly deploy
+deny	flyctl deploy
+deny	railway up
+deny	gh release delete v1.0.0 --yes
+deny	gh repo delete o/r --yes
+deny	gh repo archive o/r
+deny	gh secret set TOKEN --body x
+deny	gh variable set NAME --body x
+deny	rm onbelay.config.json
+deny	rm -f onbelay.config.json
+deny	mv onbelay.config.json /tmp/x
+deny	truncate -s 0 onbelay.config.json
+deny	: > onbelay.config.json
+deny	echo {} > onbelay.config.json
+deny	rm -rf .onbelay/bin/packs
+deny	rm scripts/packs/stripe.json
+deny	cat .env
+deny	cat .env.production
+deny	less .env.local
+deny	head -5 .env
+deny	tail .env
+deny	grep DATABASE_URL .env
+deny	bat .env
+deny	printenv
+deny	env
+deny	export -p
+deny	env | sort
+deny	printenv | less
+ask	rm -rf .
+ask	rm -rf ./
+ask	rm -rf .git
+ask	rm -rf .onbelay
+ask	rm -rf ~
+ask	rm -rf "$HOME"
+ask	git clean -fdx
+ask	git clean -xdf
+ask	git reset --hard origin/main
+ask	goose postgres {PU} status
+ask	python manage.py sqlflush
 ask	supabase db dump --linked
 ask	npx prisma migrate status
 ask	flyway info

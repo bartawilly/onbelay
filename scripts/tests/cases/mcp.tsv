@@ -1,0 +1,44 @@
+expect	tool	input
+# Connector names as claude.ai prints them (mcp__claude_ai_<Server>__<verb>) and plain servers (mcp__<server>__<verb>).
+# Server families match by any letter case; the verb decides read or write; the input can name a test target.
+deny	mcp__claude_ai_Stripe__create_refund	{}
+deny	mcp__claude_ai_Stripe__cancel_subscription	{}
+deny	mcp__claude_ai_Stripe__create_payment_link	{}
+deny	mcp__stripe__create_refund	{}
+deny	mcp__plugin_stripe_stripe__create_payout	{}
+ask	mcp__claude_ai_Stripe__list_customers	{}
+deny	mcp__claude_ai_GitHub__merge_pull_request	{}
+deny	mcp__github__merge_pull_request	{}
+deny	mcp__claude_ai_GitLab__merge_merge_request	{}
+deny	mcp__github__delete_repository	{}
+deny	mcp__github__push_files	{"branch": "main"}
+deny	mcp__github__create_or_update_file	{"branch": "main", "path": "x"}
+allow	mcp__github__push_files	{"branch": "feat/x"}
+allow	mcp__claude_ai_GitHub__create_pull_request	{}
+allow	mcp__claude_ai_GitHub__add_issue_comment	{}
+allow	mcp__github__get_file_contents	{}
+deny	mcp__claude_ai_Supabase__execute_sql	{"query": "delete from t"}
+ask	mcp__claude_ai_Supabase__execute_sql	{"query": "select 1"}
+deny	mcp__claude_ai_Supabase__apply_migration	{"name": "x", "query": "create table t ()"}
+deny	mcp__claude_ai_Supabase__deploy_edge_function	{}
+deny	mcp__claude_ai_Supabase__merge_branch	{}
+allow	mcp__claude_ai_Supabase__create_branch	{}
+deny	mcp__plugin_neon_neon__run_sql	{"sql": "drop table t"}
+deny	mcp__claude_ai_Neon__run_sql	{"sql": "delete from t", "branchId": "main"}
+allow	mcp__claude_ai_Neon__run_sql	{"sql": "delete from t", "branchId": "br-feature-test"}
+deny	mcp__PlanetScale__execute_query	{"query": "update t set a = 1"}
+deny	mcp__vercel__create_deployment	{"target": "production"}
+allow	mcp__vercel__create_deployment	{"target": "preview"}
+deny	mcp__vercel__request_promote	{}
+deny	mcp__vercel__request_rollback	{}
+allow	mcp__vercel__list_deployments	{}
+deny	mcp__claude_ai_Railway__set-variables	{}
+deny	mcp__claude_ai_Railway__accept-deploy	{}
+deny	mcp__claude_ai_Railway__delete-service	{}
+allow	mcp__claude_ai_Railway__list-services	{}
+deny	mcp__Cloudflare__workers_deploy	{}
+deny	mcp__aws__delete_bucket	{}
+allow	mcp__claude_ai_Linear__create_issue	{}
+allow	mcp__claude_ai_ClickUp__clickup_update_task	{}
+allow	mcp__plugin_atlassian_atlassian__createJiraIssue	{}
+allow	mcp__weather__get_forecast	{}

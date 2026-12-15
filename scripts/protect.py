@@ -73,6 +73,7 @@ class Pack:
         self.secrets = [re.compile(r) for r in data.get("secrets", [])]
         self.deny = [re.compile(r) for r in data.get("deny", [])]
         self.mcp_read = data.get("mcp_read", [])
+        self.builtin = False
         # variables whose value is a secret: the pack's vars plus names its secrets rules spell out
         names = set(v for v in self.vars if re.search(r"KEY|SECRET|PASSWORD|TOKEN|URL|DSN", v))
         for rx in data.get("secrets", []):
@@ -80,14 +81,78 @@ class Pack:
         self.secret_names = sorted(names)
 
 
+ORIGINAL_PACKS = ["stripe", "database-url", "git-protected", "process"]
+ADDED_PACKS = ["infra"]
+MAX_FILE = 256 * 1024
+_CTX = {"cwd": None, "files": {}, "follows": 0}
+
+
+class FollowError(Exception):
+    """More scripts or recipes than the guard follows in one call."""
+MAX_FOLLOWS = 200
+
+
+def follow_budget():
+    """Each script or recipe followed costs one; a line that needs more is not followed further."""
+    _CTX["follows"] += 1
+    if _CTX["follows"] > MAX_FOLLOWS:
+        raise FollowError("too many scripts and recipes to follow")
+
+
+def project_file(*names):
+    """Text of the first file found (relative to the judged command's folder), read once per call."""
+    for name in names:
+        path = os.path.join(_CTX["cwd"] or os.getcwd(), name)
+        if path not in _CTX["files"]:
+            text = None
+            try:
+                if os.path.isfile(path) and os.path.getsize(path) <= MAX_FILE:
+                    with open(path, encoding="utf-8", errors="replace") as fh:
+                        text = fh.read()
+            except OSError:
+                text = None
+            _CTX["files"][path] = text
+        if _CTX["files"][path] is not None:
+            return _CTX["files"][path]
+    return None
+
+
+def project_dotenv(name):
+    """Values of name in the project's .env.local and .env (all found); a value with an expansion is unknown."""
+    values = []
+    for fname in (".env.local", ".env"):
+        text = project_file(fname)
+        for line in (text or "").splitlines():
+            m = re.match(r"^\s*(?:export\s+)?([_A-Za-z][_0-9A-Za-z]*)\s*=\s*(.*)$", line)
+            if not m or m.group(1) != name:
+                continue
+            val = m.group(2).strip()
+            if val[:1] in ("'", '"') and val[-1:] == val[:1] and len(val) > 1:
+                val = val[1:-1]
+            else:
+                val = val.split(" #")[0].strip()
+            values.append(UNKNOWN_VALUE if "${" in val or "$(" in val else val)
+    return values
+
+
+def pack_names(config):
+    """The configured packs. The original default list also turns on packs added since it was written."""
+    names = list(config["protect"].get("packs", []))
+    if names in (ORIGINAL_PACKS, list(_lib.DEFAULTS["protect"]["packs"])):
+        names += [p for p in ADDED_PACKS if p not in names]
+    return names
+
+
 def load_packs(config, root):
     packs = []
-    for name in config["protect"].get("packs", []):
+    for name in pack_names(config):
         path = os.path.join(PACK_DIR, name + ".json")
         if not os.path.isfile(path):
             sys.stderr.write("protect: no pack %s\n" % name)
             continue
-        packs.append(Pack(_lib.read_json(path)))
+        pack = Pack(_lib.read_json(path))
+        pack.builtin = True
+        packs.append(pack)
     for extra in config["protect"].get("extra_packs", []):
         path = extra if os.path.isabs(extra) else os.path.join(root or os.getcwd(), extra)
         packs.append(Pack(_lib.read_json(path)))
@@ -158,6 +223,8 @@ class Seg:
         self.stdin = None
         self.heredoc = False
         self.prev = None
+        self.redirects = []
+        self.piped_out = False
 
 
 OPERATORS = ("&&", "||", "|&", ";;", "|", "&", ";")
@@ -283,7 +350,10 @@ def lex(text):
         st["word"] = None
         seg = st["seg"]
         target, st["target"] = st["target"], None
-        if target == "skip":
+        if isinstance(target, tuple):
+            seg.redirects.append((target[1], cur.value))
+            seg.subs.extend(cur.subs)
+        elif target == "skip":
             seg.subs.extend(cur.subs)
         elif target == "herestring":
             seg.stdin = (seg.stdin or "") + cur.value + "\n"
@@ -301,6 +371,8 @@ def lex(text):
         st["seg"] = Seg()
         if piped:
             st["seg"].prev = last
+            if last is not None:
+                last.piped_out = True
 
     def dollar(pos):
         """Handle $( ${ $VAR at pos; return the new index or None when the $ is literal."""
@@ -441,7 +513,7 @@ def lex(text):
                 else:
                     st["target"] = "skip"
             else:
-                st["target"] = "skip"
+                st["target"] = ("redirect", op)
         elif ch in ";&|":
             op = next(o for o in OPERATORS if text.startswith(o, i))
             end_segment(piped=op in ("|", "|&"))
@@ -545,6 +617,8 @@ class Cmd:
             words.append(Word(val) if complete else w)
         out = Cmd(words, self.overlay, self.ssh_host, self.nonliteral, self.opaque, self.xargs, self.piped_from,
                   self.code, self.words_view)
+        out.redirects = getattr(self, "redirects", [])
+        out.piped_out = getattr(self, "piped_out", False)
         out._env_items = self.env_items
         return out
 
@@ -823,7 +897,9 @@ def expand(text, overlay, ssh_host, depth):
                 (lead in ("export", "declare", "typeset") and
                  any(w.subs or (not w.literal and not assignment(w)) for w in lead_words[1:]))):
             scope.taint()
-        if lead in ("export", "readonly", "declare", "typeset", "local"):
+        dump = lead in ("export", "declare", "typeset") and all(
+            w.literal and w.value in ("-p", "-x", "-px", "-xp") for w in lead_words[1:])
+        if lead in ("export", "readonly", "declare", "typeset", "local") and not dump:
             export = lead == "export" or any(w.value.startswith("-") and "x" in w.value for w in lead_words[1:])
             for w in lead_words[1:]:
                 pair = assignment(w)
@@ -859,6 +935,179 @@ def expand(text, overlay, ssh_host, depth):
     return out
 
 
+PM_BUILTINS = {"install", "i", "add", "remove", "rm", "update", "up", "upgrade", "exec", "dlx", "x", "run",
+               "run-script", "create", "init", "link", "unlink", "publish", "pack", "audit", "outdated", "list",
+               "ls", "why", "store", "config", "set", "get", "cache", "help", "version", "login", "logout", "import",
+               "prune", "rebuild", "env", "patch", "dedupe", "fetch", "setup", "workspace", "workspaces", "global",
+               "info", "view", "show", "ci", "uninstall", "bin", "root", "prefix", "doctor", "pm"}
+NPM_SHORT = {"test": "test", "t": "test", "start": "start", "stop": "stop", "restart": "restart"}
+
+
+def package_script(pm, words):
+    """The script lines `npm run X`, `pnpm X`, `yarn X` and `bun run X` run, with pre/post hooks, or None."""
+    args = [w.value for w in words[1:]]
+    if not args or args[0].startswith("-") or not all(w.literal for w in words[1:2]):
+        return None
+    name, extra = None, []
+    if args[0] in ("run", "run-script") and len(args) > 1 and not args[1].startswith("-"):
+        name, extra = args[1], args[2:]
+    elif pm == "npm" and args[0] in NPM_SHORT:
+        name, extra = NPM_SHORT[args[0]], args[1:]
+    elif pm in ("pnpm", "yarn") and args[0] not in PM_BUILTINS:
+        name, extra = args[0], args[1:]
+    elif pm in ("pnpm", "yarn") and args[0] in ("test", "start"):
+        name, extra = args[0], args[1:]
+    if name is None:
+        return None
+    try:
+        scripts = json.loads(project_file("package.json") or "{}").get("scripts", {})
+    except ValueError:
+        return None
+    if not isinstance(scripts, dict) or name not in scripts:
+        return None
+    follow_budget()
+    if extra[:1] == ["--"]:
+        extra = extra[1:]
+    lines = []
+    for key in ("pre" + name, name, "post" + name):
+        if isinstance(scripts.get(key), str):
+            line = scripts[key][:MAX_VALUE]
+            if key == name and extra:
+                line += " " + " ".join(shlex.quote(a) for a in extra)
+            lines.append(line)
+    return lines
+
+
+MAKE_VAR = re.compile(r"\$[({]([_A-Za-z][_0-9A-Za-z]*)[)}]")
+
+
+def make_rules(text):
+    """{target: (prerequisites, recipe lines)}, the first ordinary target, and simple variables."""
+    rules, first, current, variables = {}, None, None, {}
+    for line in text.splitlines()[:5000]:
+        if line.startswith("\t"):
+            if current:
+                for target in current:
+                    rules[target][1].append(line[1:])
+            continue
+        current = None
+        bare = line.split("#")[0].rstrip()
+        assign = re.match(r"^([_A-Za-z][_0-9A-Za-z]*)\s*(\?=|:=|::=|\+=|=)\s*(.*)$", bare)
+        if assign:
+            variables.setdefault(assign.group(1), assign.group(3))
+            continue
+        rule = re.match(r"^([^:=\s][^:=]*?)\s*::?(?!=)\s*(.*)$", bare)
+        if rule:
+            targets = rule.group(1).split()
+            deps = rule.group(2).split(";")[0].split()
+            for target in targets:
+                rules[target] = (deps, [])
+                if first is None and not target.startswith("."):
+                    first = target
+            current = targets
+    return rules, first, variables
+
+
+def make_line(line, variables):
+    """A recipe line as the shell sees it: make variables filled in, automatic ones blanked."""
+    line = line.lstrip("@-+ \t")
+    for _ in range(3):
+        line = MAKE_VAR.sub(lambda m: variables.get(m.group(1), "$" + m.group(1))
+                            if m.group(1) not in ("MAKE", "CURDIR", "SHELL") else m.group(1).lower(), line)
+    line = re.sub(r"\$[@<^?*|+]", "x", line)
+    return line.replace("$$", "$")[:MAX_VALUE]
+
+
+def make_cmds(words, overlay, ssh_host, depth):
+    """The recipes `make [targets]` runs, prerequisites first; dry runs run nothing."""
+    args, idx, folder, files, targets = [w.value for w in words[1:]], 0, ".", [], []
+    while idx < len(args):
+        arg = args[idx]
+        idx += 1
+        if arg in ("-n", "--dry-run", "--just-print", "--recon", "-q", "--question"):
+            return []
+        if arg in ("-C", "--directory") and idx < len(args):
+            folder = args[idx]
+            idx += 1
+        elif arg in ("-f", "--file", "--makefile") and idx < len(args):
+            files.append(args[idx])
+            idx += 1
+        elif arg in ("-j", "-l", "-o", "-W", "-I"):
+            idx += 1
+        elif arg.startswith("-"):
+            continue
+        elif "=" in arg:
+            key, _, value = arg.partition("=")
+            overlay = overlay.with_var(key, value)
+        else:
+            targets.append(arg)
+    names = [os.path.join(folder, f) for f in files] or \
+        [os.path.join(folder, f) for f in ("GNUmakefile", "makefile", "Makefile")]
+    text = project_file(*names)
+    if text is None:
+        return []
+    follow_budget()
+    rules, first, variables = make_rules(text)
+    for key in list(variables):
+        found = overlay.get(key) if isinstance(overlay, View) else None
+        if found is not None:
+            variables[key] = found
+    order, seen = [], set()
+
+    def visit(target, level):
+        if target in seen or level > 8 or len(seen) > 50 or target not in rules:
+            return
+        seen.add(target)
+        for dep in rules[target][0]:
+            visit(dep, level + 1)
+        order.extend(rules[target][1])
+
+    for target in targets or ([first] if first else []):
+        visit(target, 0)
+    out = []
+    for line in order:
+        out.extend(expand(make_line(line, variables), overlay, ssh_host, depth + 1))
+    return out
+
+
+COMPOSE_GLOBAL = {"-f", "--file", "-p", "--project-name", "--profile", "--project-directory", "--env-file",
+                  "--ansi", "--progress", "--parallel"}
+CONTAINER_VALUE = {"-u", "--user", "-e", "--env", "-w", "--workdir", "--index", "--name", "-v", "--volume",
+                   "-p", "--publish", "--entrypoint", "-l", "--label", "--env-file", "--network", "--platform",
+                   "--mount", "--detach-keys", "--cidfile", "-h", "--hostname", "--add-host", "--pull",
+                   "--restart", "-m", "--memory", "--cpus", "--gpus", "--ulimit", "--log-driver"}
+
+
+def container_cmd(name, words):
+    """(command words run inside the container, [(NAME, value)] set with -e), or (None, []) if none is run."""
+    args = list(words[1:])
+    compose = name == "docker-compose"
+    if not compose and args and args[0].value == "compose":
+        compose, args = True, args[1:]
+    if compose:
+        while args and args[0].value.startswith("-"):
+            opt = args.pop(0).value
+            if opt in COMPOSE_GLOBAL and args:
+                args.pop(0)
+    if not args or args[0].value not in ("exec", "run"):
+        return None, []
+    args.pop(0)
+    extra = []
+    while args and args[0].value.startswith("-") and args[0].value != "--":
+        opt = args.pop(0).value
+        key = opt.split("=", 1)[0]
+        value = opt.split("=", 1)[1] if "=" in opt else None
+        if key in CONTAINER_VALUE and value is None and args:
+            value = args.pop(0).value
+        if key in ("-e", "--env") and value and "=" in value:
+            extra.append(tuple(value.split("=", 1)))
+    if args and args[0].value == "--":
+        args.pop(0)
+    if not args:
+        return None, []
+    return list(args[1:]), extra
+
+
 RUNNERS = {"bundle": ("exec",), "poetry": ("run",), "uv": ("run",), "pipenv": ("run",), "pdm": ("run",)}
 RUNNER_ARG = {"--with", "--python", "-p", "--project", "--directory", "--env-file", "--group", "--extra",
               "--gemfile", "--package", "--frozen"}
@@ -876,7 +1125,10 @@ def unwrap(words, overlay, ssh_host, depth, seg, piped):
     base = overlay  # the command's own words expand before its NAME=value prefixes apply
 
     def cmd(**kw):
-        return Cmd(words, overlay, ssh_host, xargs=xargs, piped_from=piped, words_view=base, **kw)
+        found = Cmd(words, overlay, ssh_host, xargs=xargs, piped_from=piped, words_view=base, **kw)
+        found.redirects = seg.redirects if seg is not None else []
+        found.piped_out = bool(seg is not None and seg.piped_out)
+        return found
 
     while words:
         pair = assignment(words[0])
@@ -901,6 +1153,8 @@ def unwrap(words, overlay, ssh_host, depth, seg, piped):
             words.pop(0)
             skip_options(words, SUDO_ARG)
             continue
+        if name == "env" and all(w.value.startswith("-") for w in words[1:]):
+            return [cmd()]  # no command: env prints the whole environment
         if name == "env":
             words.pop(0)
             while words:
@@ -998,6 +1252,30 @@ def unwrap(words, overlay, ssh_host, depth, seg, piped):
             del words[:2]
             skip_options(words, NPX_ARG)
             continue
+        if name in ("npm", "pnpm", "yarn", "bun"):
+            script = package_script(name, words)
+            if script is not None:
+                out = []
+                for text in script:
+                    out.extend(expand(text, overlay, ssh_host, depth + 1))
+                return out
+        if name == "make" or name == "gmake":
+            return make_cmds(words, overlay, ssh_host, depth)
+        if name in ("docker", "podman", "docker-compose"):
+            inner, extra = container_cmd(name, words)
+            if inner is None:
+                return [cmd()]
+            for key, value in extra:
+                overlay = overlay.with_var(key, value)
+            words[:] = inner
+            if not words:
+                return []
+            continue
+        if name == "railway" and len(words) > 1 and words[1].value == "run":
+            del words[:2]
+            skip_options(words, {"-e", "--environment", "-s", "--service"})
+            overlay = loaded(overlay)
+            continue
         if name in ("pnpm", "yarn", "bun") and len(words) > 1 and \
                 os.path.basename(words[1].value).lower() in MIGRATION_CLIS:
             words.pop(0)  # `pnpm prisma ...` runs the package's own binary
@@ -1059,6 +1337,10 @@ def unwrap(words, overlay, ssh_host, depth, seg, piped):
             if name.startswith("python") and len(words) > 2 and words[1].value == "-m":
                 del words[:2]  # python -m alembic runs the module as a program
                 continue
+            script = next((i for i, w in enumerate(words[1:], 1) if not w.value.startswith("-")), None)
+            if script is not None and os.path.basename(words[script].value) == "manage.py":
+                del words[:script]  # python manage.py flush: judged as Django's own command
+                continue
             code = inline_code(name, words[1:])
             if code is None and seg is not None and seg.stdin is not None:
                 positional = [w.value for w in words[1:] if not w.value.startswith("-") or w.value == "-"]
@@ -1097,7 +1379,7 @@ CONNINFO = re.compile(r"(?i)(?:^|\s)(host|hostaddr|service)[ \t]*=[ \t]*('[^']*'
 PG_HOST_VARS = ("PGHOST", "PGHOSTADDR")
 
 
-def parse_uri(rest, hosts, services):
+def parse_uri(rest, hosts, services, dbs=None):
     cut = len(rest)
     for ch in "/?#":
         pos = rest.find(ch)
@@ -1113,6 +1395,10 @@ def parse_uri(rest, hosts, services):
         else:
             host = re.sub(r":[0-9]*$", "", host)
         hosts.append(host)
+    if dbs is not None:
+        path = unquote(tail.split("?")[0].split("#")[0].strip("/"))
+        if path and "/" not in path:
+            dbs.append(path)
     qpos = tail.find("?")
     if qpos != -1:
         for pair in tail[qpos + 1:].split("#")[0].split("&"):
@@ -1122,11 +1408,18 @@ def parse_uri(rest, hosts, services):
                 hosts.extend(val.split(","))
             elif key == "service":
                 services.append(val)
+            elif key == "dbname" and dbs is not None:
+                dbs.append(val)
 
 
-def scan_conn(value, hosts, services):
+DBNAME = re.compile(r"(?i)(?:^|\s)dbname[ \t]*=[ \t]*('[^']*'|[^\s'\"]+)")
+
+
+def scan_conn(value, hosts, services, dbs=None):
     for match in DB_URL.finditer(value):
-        parse_uri(match.group(1), hosts, services)
+        parse_uri(match.group(1), hosts, services, dbs)
+    if dbs is not None:
+        dbs.extend(m.group(1).strip("'") for m in DBNAME.finditer(value))
     for match in CONNINFO.finditer(value):
         key, val = match.group(1).lower(), match.group(2).strip("'")
         if key == "service":
@@ -1172,13 +1465,34 @@ def service_hosts(name, cmd):
     return ["?"]
 
 
-def classify_host(host, config, over_ssh):
+def host_entry(entry):
+    """(host glob, database glob or None) for a hosts entry: "host", "host/db" or {"host", "db"}."""
+    if isinstance(entry, dict):
+        return str(entry.get("host", "")).lower(), str(entry.get("db", "")).lower()
+    entry = str(entry).lower()
+    if "/" in entry:
+        host, _, db = entry.partition("/")
+        return host, db
+    return entry, None
+
+
+def classify_host(host, config, over_ssh, dbs=None):
     host = host.lower().strip().strip("[]")
     hosts = config["protect"].get("hosts", {})
-    for env in ("production", "staging"):
-        if any(fnmatch.fnmatchcase(host, g.lower()) for g in hosts.get(env, [])):
+    order = ("production", "staging", "test", "local")
+    if dbs:
+        # a pair names one database on a host; it outranks the host's own entry
+        for env in order:
+            for entry in hosts.get(env, []):
+                glob, db = host_entry(entry)
+                if db is not None and fnmatch.fnmatchcase(host, glob) and \
+                        all(fnmatch.fnmatchcase(d.lower(), db) for d in dbs):
+                    return "unknown" if over_ssh and env == "local" else env
+    for env in ("production", "staging", "test"):
+        if any(host_entry(g)[1] is None and fnmatch.fnmatchcase(host, host_entry(g)[0]) for g in hosts.get(env, [])):
             return env
-    local = list(hosts.get("local", [])) + _lib.ALWAYS_LOCAL_HOSTS
+    local = [host_entry(g)[0] for g in hosts.get("local", []) if host_entry(g)[1] is None] + \
+        _lib.ALWAYS_LOCAL_HOSTS
     if host == "" or host.startswith("/") or host.startswith("@") or \
             any(fnmatch.fnmatchcase(host, g.lower()) for g in local):
         return "unknown" if over_ssh else "local"
@@ -1233,10 +1547,47 @@ def unresolved_targets(cmd):
     return False
 
 
+DB_NAME_FLAGS = {"-d", "--dbname", "-D", "--database"}
+
+
+def db_names(cmd):
+    """Database names a client is given: -d/--dbname/-D, or its first plain positional argument."""
+    names, words, idx = [], cmd.words[1:], 0
+    takes = SQL_CLIENTS.get(cmd.argv0, SQL_CLIENTS["psql"])[3]
+    positional = None
+    while idx < len(words):
+        val = words[idx].value
+        idx += 1
+        if val.startswith("--"):
+            name, eq, rest = val.partition("=")
+            if name in DB_NAME_FLAGS:
+                names.append(rest if eq else (words[idx].value if idx < len(words) else ""))
+                idx += 0 if eq else 1
+            elif not eq and name in ("--host", "--port", "--username", "--command", "--file", "--set",
+                                     "--variable", "--execute", "--user", "--socket", "--output"):
+                idx += 1
+            continue
+        if val.startswith("-") and len(val) > 1:
+            flag = val[1]
+            if "-" + flag in DB_NAME_FLAGS:
+                names.append(val[2:] or (words[idx].value if idx < len(words) else ""))
+                idx += 0 if val[2:] else 1
+            elif flag in takes and not val[2:]:
+                idx += 1
+            continue
+        if positional is None and "://" not in val and "=" not in val:
+            positional = val
+    if positional is not None and cmd.argv0 in ("psql", "mysql", "mariadb", "pg_dump", "mysqldump"):
+        names.append(positional)
+    return [n for n in names if n]
+
+
 def url_host_env(pack, cmd, by_argv0, config):
-    hosts, services = [], []
+    hosts, services, dbs = [], [], []
     for val in cmd.argv:
-        scan_conn(val, hosts, services)
+        scan_conn(val, hosts, services, dbs)
+    if by_argv0:
+        dbs.extend(db_names(cmd))
     if by_argv0 and unresolved_targets(cmd):
         hosts.append("?")
     if by_argv0:
@@ -1262,14 +1613,17 @@ def url_host_env(pack, cmd, by_argv0, config):
     # a target named on the command outranks inherited values the line may have changed
     explicit = bool(hosts or services)
     for _, val in cmd.env_items:
-        scan_conn(val, hosts, services)
+        scan_conn(val, hosts, services, dbs)
     for var in list(pack.vars) + [v for v in PG_HOST_VARS + ("PGDATABASE",) if v not in pack.vars]:
         val = env_value(cmd, var, by_argv0)
         if not val or (explicit and val == UNKNOWN_VALUE):
             continue
         if "://" in val or "=" in val:
-            scan_conn(val, hosts, services)
-        elif var != "PGDATABASE":
+            scan_conn(val, hosts, services, dbs)
+        elif var == "PGDATABASE":
+            if val != UNKNOWN_VALUE:
+                dbs.append(val)
+        else:
             hosts.extend(val.split(","))
     service = env_value(cmd, "PGSERVICE", by_argv0)
     if service == UNKNOWN_VALUE:
@@ -1282,7 +1636,7 @@ def url_host_env(pack, cmd, by_argv0, config):
     hosts = [h for h in hosts if h.strip()]
     if not hosts:
         return "unknown" if cmd.ssh_host else "local"
-    return worst([classify_host(h, config, bool(cmd.ssh_host)) for h in hosts])
+    return worst([classify_host(h, config, bool(cmd.ssh_host), dbs) for h in hosts])
 
 
 # ---------- SQL and HTTP verbs ----------
@@ -1697,6 +2051,9 @@ FORGE_VALUE = {"-R", "--repo", "--hostname", "-X", "--method", "-H", "--header",
                "--field", "--input", "-q", "--jq", "-t", "--template", "-p", "--preview", "--cache", "-b",
                "--body", "-B", "--base", "--head", "-T", "--title", "-m", "-A", "--assignee", "-l", "--label",
                "-s", "--state", "-L", "--limit", "--author", "--body-file", "--subject"}
+FORGE_ADMIN = (["release", "delete"], ["repo", "delete"], ["repo", "archive"], ["secret", "set"],
+               ["secret", "delete"], ["secret", "remove"], ["variable", "set"], ["variable", "delete"],
+               ["variable", "remove"], ["ruleset", "delete"])
 FORGE_FIELD = re.compile(r"^(-[fF]|--field|--raw-field|--input)")
 FORGE_MERGE_ENDPOINT = re.compile(r"(^|/)(pulls/[^/]+/merge|merges|merge_requests/[^/]+/merge)/?$")
 FORGE_MERGE_GRAPHQL = re.compile(r"mergepullrequest|enablepullrequestautomerge|mergebranch|mergequeue")
@@ -1729,7 +2086,7 @@ def forge_merge(cmd, config):
             continue
         pos.append(val)
     low = [p.lower() for p in pos]
-    if low[:2] in (["pr", "merge"], ["mr", "merge"], ["mr", "accept"]):
+    if low[:2] in (["pr", "merge"], ["mr", "merge"], ["mr", "accept"]) or low[:2] in FORGE_ADMIN:
         return True
     if low[:1] != ["api"] or len(low) < 2:
         return False
@@ -1793,11 +2150,17 @@ def prints_secret(cmd, pack):
 
 
 MIGRATION_CLIS = {"supabase", "prisma", "drizzle-kit", "knex", "sequelize", "sequelize-cli", "alembic", "flyway",
-                  "rails", "rake"}
+                  "rails", "rake", "goose", "migrate", "dbmate", "atlas", "sqlx", "manage.py"}
+GOOSE_DRIVERS = {"postgres", "mysql", "sqlite3", "sqlite", "mssql", "redshift", "tidb", "clickhouse", "vertica",
+                 "ydb", "turso", "starrocks"}
+RAILS_WIPE = {"db:drop", "db:reset", "db:schema:load", "db:structure:load", "db:purge", "db:truncate_all",
+              "db:setup", "db:drop:all", "db:reset:all"}
 MIGRATION_VALUE_FLAGS = {"--db-url", "--url", "--from-url", "--to-url", "--file", "-f", "--schema", "--env",
                          "--status", "--project-ref", "--project-id", "--name", "--config", "-c", "--workdir",
                          "--password", "-p", "-x", "-m", "--message", "-n", "--to", "--from", "--knexfile",
-                         "--migrations-path", "--seeders-path", "--options-path", "--url-env", "--output", "-o"}
+                         "--migrations-path", "--seeders-path", "--options-path", "--url-env", "--output", "-o",
+                         "-database", "-path", "-source", "--database-url", "-D", "--dev-url", "--migrations-dir",
+                         "-e", "--environment", "--settings", "-u", "--source", "--dir"}
 SUPABASE_REMOTE = {("db", "push"), ("db", "dump"), ("db", "pull"), ("migration", "repair"), ("migration", "list")}
 SUPABASE_WRITE = {("db", "push"), ("db", "reset"), ("db", "execute"), ("db", "query"), ("migration", "up"),
                   ("migration", "down"), ("migration", "repair"), ("migration", "squash")}
@@ -1847,8 +2210,9 @@ def target_env(value, cmd, config):
     return worst([classify_host(h, config, bool(cmd.ssh_host)) for h in hosts])
 
 
-def migration_target(cmd, flags, url_flags, env_names, config, default="unknown"):
-    """A flag naming the database wins, then a variable (line, then the hook's environment), else default."""
+def migration_target(cmd, flags, url_flags, env_names, config, default="unknown", dotenv=False):
+    """A flag naming the database wins, then a variable (line, then the hook's environment), then (for a
+    tool that loads it) the project's .env, else default."""
     for name in url_flags:
         if name in flags:
             value, known = flags[name]
@@ -1862,6 +2226,11 @@ def migration_target(cmd, flags, url_flags, env_names, config, default="unknown"
         if value == UNKNOWN_VALUE or "$" in value or "`" in value:
             return "unknown"
         return target_env(value, cmd, config)
+    if dotenv:
+        for name in env_names:
+            values = project_dotenv(name)
+            if values:
+                return worst(["unknown" if v == UNKNOWN_VALUE else target_env(v, cmd, config) for v in values])
     return default
 
 
@@ -1920,13 +2289,14 @@ def migration_verdict(cmd, config):
             cls = None
         if cls is None:
             return None
-        return migration_target(cmd, flags, ["--url", "--from-url", "--to-url"], ["DATABASE_URL"], config), cls
+        return migration_target(cmd, flags, ["--url", "--from-url", "--to-url"], ["DATABASE_URL"], config,
+                                dotenv=True), cls
     if tool == "drizzle-kit":
         cls = {"push": "write", "migrate": "write", "drop": "write", "pull": "read", "introspect": "read",
                "studio": "read"}.get(first)
         if cls is None:
             return None
-        return migration_target(cmd, flags, ["--url"], ["DATABASE_URL"], config), cls
+        return migration_target(cmd, flags, ["--url"], ["DATABASE_URL"], config, dotenv=True), cls
     if tool in ("knex", "sequelize", "sequelize-cli"):
         if tool == "knex":
             if first in ("migrate:status", "migrate:list", "migrate:currentVersion"):
@@ -1953,7 +2323,7 @@ def migration_verdict(cmd, config):
             cls = "read"
         else:
             return None
-        return migration_target(cmd, flags, [], ["DATABASE_URL"], config), cls
+        return migration_target(cmd, flags, [], ["DATABASE_URL"], config, dotenv=True), cls
     if tool == "flyway":
         verb = next((v for v in verbs if not v.startswith("-")), "")
         cls = {"migrate": "write", "clean": "write", "repair": "write", "baseline": "write", "undo": "write",
@@ -1961,11 +2331,69 @@ def migration_verdict(cmd, config):
         if cls is None:
             return None
         return migration_target(cmd, flags, ["-url"], ["FLYWAY_URL"], config), cls
+    if tool == "goose":
+        if first in GOOSE_DRIVERS:
+            dsn = pos[1] if len(pos) > 1 else None
+            verb = verbs[2] if len(verbs) > 2 else ""
+            if first in ("sqlite3", "sqlite"):
+                target = "local"
+            elif dsn is None or not dsn.literal:
+                target = "unknown"
+            else:
+                target = target_env(dsn.value, cmd, config)
+        else:
+            verb = first
+            driver = env_value(cmd, "GOOSE_DRIVER", True) or ""
+            target = "local" if driver in ("sqlite3", "sqlite") else \
+                migration_target(cmd, flags, [], ["GOOSE_DBSTRING"], config)
+        if verb in ("status", "version"):
+            return target, "read"
+        if verb.startswith(("up", "down")) or verb in ("redo", "reset"):
+            return target, "write"
+        return None
+    if tool == "migrate":
+        if "-database" not in flags:
+            return None
+        verb = next((v for v in verbs if v in ("up", "down", "drop", "force", "goto", "version")), None)
+        if verb is None:
+            return None
+        return migration_target(cmd, flags, ["-database"], [], config), ("read" if verb == "version" else "write")
+    if tool == "dbmate":
+        cls = {"up": "write", "migrate": "write", "down": "write", "rollback": "write", "drop": "write",
+               "create": "write", "load": "write", "dump": "read", "status": "read"}.get(first)
+        if cls is None:
+            return None
+        var = flags.get("--env", flags.get("-e", ("DATABASE_URL", True)))[0] or "DATABASE_URL"
+        return migration_target(cmd, flags, ["--url", "-u"], [var], config, dotenv=True), cls
+    if tool == "atlas":
+        cls = {("schema", "apply"): "write", ("schema", "clean"): "write", ("migrate", "apply"): "write",
+               ("migrate", "down"): "write", ("migrate", "set"): "write", ("schema", "inspect"): "read",
+               ("migrate", "status"): "read"}.get((first, second))
+        if cls is None:
+            return None
+        return migration_target(cmd, flags, ["--url", "-u"], [], config), cls
+    if tool == "sqlx":
+        cls = {("migrate", "run"): "write", ("migrate", "revert"): "write", ("database", "create"): "write",
+               ("database", "drop"): "write", ("database", "reset"): "write", ("database", "setup"): "write",
+               ("migrate", "info"): "read"}.get((first, second))
+        if cls is None:
+            return None
+        return migration_target(cmd, flags, ["--database-url", "-D"], ["DATABASE_URL"], config, dotenv=True), cls
+    if tool == "manage.py":
+        cls = {"flush": "write", "reset_db": "write", "migrate": "write", "dbshell": "write", "loaddata": "write",
+               "sqlflush": "read", "dumpdata": "read", "inspectdb": "read", "showmigrations": "read"}.get(first)
+        if cls is None:
+            return None
+        settings = flags.get("--settings", (None, True))[0] or env_value(cmd, "DJANGO_SETTINGS_MODULE", True) or ""
+        named = "production" if re.search(r"(?i)prod", settings) else None
+        env = migration_target(cmd, flags, [], ["DATABASE_URL"], config)
+        return (worst([env, named]) if named else env), cls
     if tool in ("rails", "rake"):
         tasks = [v for v in verbs if v.startswith("db:")]
-        if not tasks:
+        console = tool == "rails" and first in ("console", "c", "dbconsole", "db", "runner", "r")
+        if not tasks and not console:
             return None
-        cls = "read" if all(t in RAILS_READ for t in tasks) else "write"
+        cls = "read" if tasks and all(t in RAILS_READ for t in tasks) else "write"
         envs = []
         if "DATABASE_URL" in assigns:
             value, known = assigns["DATABASE_URL"]
@@ -1978,7 +2406,150 @@ def migration_verdict(cmd, config):
                 envs.append(named_env(value if known else UNKNOWN_VALUE))
             else:
                 envs.append(named_env(env_value(cmd, name, True)) or "local")
+        for flag in ("-e", "--environment"):
+            if flag in flags:
+                value, known = flags[flag]
+                envs.append(named_env(value if known and value else UNKNOWN_VALUE))
+        if any(t in RAILS_WIPE for t in tasks) and envs[0] == "local" and "DATABASE_URL" not in assigns and \
+                not env_value(cmd, "DATABASE_URL", True):
+            # database.yml is not read, so a wipe is local only when DATABASE_URL shows it
+            envs.append("unknown")
         return worst(envs), cls
+    return None
+
+
+INFRA_CLIS = {"kubectl", "helm", "terraform", "tofu", "pulumi", "vercel", "netlify", "fly", "flyctl", "railway"}
+KUBE_WRITE = {"apply", "create", "delete", "replace", "patch", "edit", "scale", "autoscale", "rollout", "exec",
+              "run", "expose", "set", "label", "annotate", "drain", "cordon", "uncordon", "taint", "cp", "attach",
+              "debug"}
+KUBE_VALUE = {"--context", "-n", "--namespace", "--kubeconfig", "-s", "--server", "--cluster", "--user",
+              "--kube-context", "-f", "--filename", "-l", "--selector", "-o", "--output", "-c", "--container",
+              "--stack", "--cwd", "-C", "-a", "--app", "-e", "--environment", "--target", "--scope", "-t", "--token"}
+LOCAL_CONTEXT = re.compile(r"(?i)^(kind-.*|minikube|docker-desktop|docker-for-desktop|rancher-desktop|k3d-.*|"
+                           r"orbstack|colima.*|.*local.*)$")
+
+
+def name_env(name, config):
+    """The environment a context, stack, workspace or app name says; unknown when it says none."""
+    if not name or name == UNKNOWN_VALUE or "$" in name:
+        return "unknown"
+    low = name.lower()
+    hosts = config["protect"].get("hosts", {})
+    for env in ("production", "staging", "test", "local"):
+        if any(host_entry(g)[1] is None and fnmatch.fnmatchcase(low, host_entry(g)[0]) for g in hosts.get(env, [])):
+            return env
+    if LOCAL_CONTEXT.match(low):
+        return "local"
+    tokens = set(re.split(r"[^a-z0-9]+", low))
+    if tokens & {"prod", "production", "live", "prd"}:
+        return "production"
+    if tokens & {"staging", "stage", "stg"}:
+        return "staging"
+    if tokens & {"dev", "development", "test", "testing", "sandbox", "preview", "qa", "ci"}:
+        return "test"
+    return "unknown"
+
+
+def kube_context(flags, cmd):
+    if "--context" in flags or "--kube-context" in flags:
+        value, known = flags.get("--context", flags.get("--kube-context"))
+        return value if known else UNKNOWN_VALUE
+    path = (env_value(cmd, "KUBECONFIG", True) or os.path.expanduser("~/.kube/config")).split(os.pathsep)[0]
+    if path == UNKNOWN_VALUE:
+        return UNKNOWN_VALUE
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            m = re.search(r"(?m)^current-context:\s*['\"]?([^'\"\s]+)", fh.read(MAX_FILE))
+    except OSError:
+        return None
+    return m.group(1) if m else None
+
+
+def infra_args(cmd):
+    pos, flags, idx, words = [], {}, 0, cmd.words[1:]
+    while idx < len(words):
+        w = words[idx]
+        idx += 1
+        val = w.value
+        if val == "--":
+            break
+        if val.startswith("-") and len(val) > 1:
+            name, eq, rest = val.partition("=")
+            if eq:
+                flags[name] = (rest, w.literal)
+            elif name in KUBE_VALUE and idx < len(words):
+                flags[name] = (words[idx].value, words[idx].literal)
+                idx += 1
+            else:
+                flags[name] = (None, True)
+            continue
+        pos.append(val)
+    return pos, flags
+
+
+def infra_verdict(cmd, config):
+    """(env, cls) for a deploy or cluster CLI call that changes something, else None (allowed)."""
+    tool = cmd.argv0
+    pos, flags = infra_args(cmd)
+    first = pos[0] if pos else ""
+    second = pos[1] if len(pos) > 1 else ""
+    if tool in ("kubectl", "helm"):
+        if tool == "kubectl":
+            write = first in KUBE_WRITE and not (first == "rollout" and second in ("status", "history"))
+        else:
+            write = first in ("install", "upgrade", "uninstall", "delete", "rollback")
+        if not write:
+            return None
+        env = name_env(kube_context(flags, cmd), config)
+        namespace = flags.get("-n", flags.get("--namespace", (None, True)))
+        if namespace[0] and name_env(namespace[0], config) == "production":
+            env = "production"
+        return env, "write"
+    if tool in ("terraform", "tofu"):
+        if first not in ("apply", "destroy", "import", "taint", "untaint", "force-unlock") and \
+                not (first == "state" and second in ("rm", "mv", "push", "replace-provider")) and \
+                not (first == "workspace" and second == "delete"):
+            return None
+        workspace = env_value(cmd, "TF_WORKSPACE", True) or (project_file(".terraform/environment") or "").strip()
+        if workspace and workspace != "default":
+            return name_env(workspace, config), "write"
+        places = [v for k, (v, known) in flags.items() if k in ("-chdir", "-var-file") and known and v]
+        envs = [name_env(p, config) for p in places]
+        known = [e for e in envs if e != "unknown"]
+        return (worst(known) if known else "unknown"), "write"
+    if tool == "pulumi":
+        if first not in ("up", "update", "destroy", "refresh", "import", "cancel") and \
+                not (first == "stack" and second == "rm") and not (first == "state" and second == "delete"):
+            return None
+        stack = flags.get("--stack", flags.get("-s", (None, True)))
+        name = (stack[0] if stack[1] else UNKNOWN_VALUE) if stack[0] else env_value(cmd, "PULUMI_STACK", True)
+        return name_env(name, config), "write"
+    if tool == "vercel":
+        if "--prod" in flags or flags.get("--target", (None, True))[0] == "production" or \
+                first in ("promote", "rollback", "remove", "rm") or (first == "alias" and second == "set"):
+            return "production", "write"
+        if first == "env" and second in ("add", "rm", "remove", "update"):
+            return "unknown", "write"
+        return None
+    if tool == "netlify":
+        if first == "deploy" and ("--prod" in flags or "--prod-if-unlocked" in flags):
+            return "production", "write"
+        if first in ("sites:delete", "env:set", "env:unset", "env:import"):
+            return "production" if first == "sites:delete" else "unknown", "write"
+        return None
+    if tool in ("fly", "flyctl"):
+        if first in ("deploy", "destroy", "scale", "console") or (first, second) in (
+                ("apps", "destroy"), ("secrets", "set"), ("secrets", "unset"), ("machine", "destroy"),
+                ("machines", "destroy"), ("ssh", "console"), ("postgres", "connect")):
+            app = flags.get("-a", flags.get("--app", (None, True)))
+            return (name_env(app[0], config) if app[0] and app[1] else "unknown"), "write"
+        return None
+    if tool == "railway":
+        if first in ("up", "deploy", "down", "redeploy", "delete") or (first == "variables" and (
+                "--set" in flags or second in ("set", "delete"))):
+            envname = flags.get("-e", flags.get("--environment", (None, True)))
+            return (name_env(envname[0], config) if envname[0] and envname[1] else "unknown"), "write"
+        return None
     return None
 
 
@@ -2065,6 +2636,111 @@ def judge_code(cmd, packs):
     return found, more
 
 
+ENV_FILE = re.compile(r"^\.env(\.[^/]+)?$")
+ENV_TEMPLATE = re.compile(r"\.(example|sample|template|dist|defaults|schema)$")
+FILE_READERS = {"cat", "less", "more", "head", "tail", "bat", "batcat", "nl", "tac", "strings", "xxd", "od",
+                "hexdump", "view", "sed", "awk", "gawk", "grep", "egrep", "fgrep", "rg", "ag", "sort", "uniq",
+                "column", "jq", "yq", "dotenv", "base64", "cut", "paste", "tee", "diff", "cmp", "vimdiff"}
+GREP_LIKE = {"grep", "egrep", "fgrep", "rg", "ag"}
+DUMP_FILTERS = GREP_LIKE | {"wc"}
+GUARD_FILE = "onbelay.config.json"
+
+
+def env_file(path):
+    base = os.path.basename(path.rstrip("/"))
+    return bool(ENV_FILE.match(base)) and not ENV_TEMPLATE.search(base)
+
+
+def names_only(cmd):
+    """cut -d= -f1, or a grep that prints counts or file names: no values reach the screen."""
+    args = cmd.argv[1:]
+    if cmd.argv0 == "cut":
+        joined = " ".join(args).replace(" ", "")
+        return "-d=" in joined and re.search(r"-f1(\b|$)", joined) is not None and "-f1-" not in joined
+    if cmd.argv0 in GREP_LIKE:
+        flags = "".join(a[1:] for a in args if a.startswith("-") and not a.startswith("--"))
+        return any(f in flags for f in "clLq") or any(a in ("--count", "--files-with-matches", "--quiet")
+                                                      for a in args)
+    return cmd.argv0 == "wc"
+
+
+def guard_path(path):
+    """onbelay.config.json, or the packs the guard reads."""
+    norm = os.path.normpath(path).replace("\\", "/")
+    parts = norm.split("/")
+    if parts[-1] == GUARD_FILE:
+        return True
+    if ".onbelay" in parts and "bin" in parts:
+        return True
+    for idx, part in enumerate(parts):
+        if part == "packs" and idx and parts[idx - 1] in ("bin", "scripts"):
+            return True
+    return False
+
+
+def operands(cmd):
+    return [w.value for w in cmd.words[1:] if not (w.literal and w.value.startswith("-") and w.value != "-")]
+
+
+def core_checks(cmd, state):
+    """Verdicts every project gets, whatever its packs: guard integrity, secrets on screen, wiping state."""
+    out, name, ops = [], cmd.argv0, operands(cmd)
+    # 1. turning the guard off
+    targets = []
+    if name in ("rm", "unlink", "shred", "truncate"):
+        targets = ops
+    elif name == "mv":
+        targets = ops[:-1]
+    targets += [t for op, t in getattr(cmd, "redirects", []) if op in (">", ">|", "&>")]
+    if any(guard_path(t) for t in targets):
+        out.append(("deny", "core", "local", "guard-off"))
+    # 2. secrets printed to the screen
+    if name in FILE_READERS and any(env_file(t) for t in ops):
+        quiet = names_only(cmd) or (name == "sed" and any(a.startswith("-i") for a in cmd.argv[1:]))
+        to_file = any(op in (">", ">>", ">|") for op, _ in getattr(cmd, "redirects", []))
+        if not quiet and not to_file:
+            out.append(("deny", "core", "unknown", "secrets"))
+    dumper = (name in ("env", "printenv") and not ops) or \
+        (name in ("export", "declare", "typeset") and all(a in ("-p", "-x", "-px", "-xp") for a in cmd.argv[1:])) or \
+        (name == "set" and not cmd.argv[1:]) or (name == "compgen" and "-v" in cmd.argv[1:])
+    if dumper and not getattr(cmd, "piped_out", False) and \
+            not any(op in (">", ">>", ">|") for op, _ in getattr(cmd, "redirects", [])):
+        out.append(("deny", "core", "unknown", "secrets"))
+    if cmd.piped_from in DUMPERS and not names_only(cmd) and name not in DUMP_FILTERS:
+        out.append(("deny", "core", "unknown", "secrets"))
+    # 3. wiping the repository, its history or onbelay's state: ask
+    if name == "rm" and any(re.match(r"^-[A-Za-z]*[rR]", a) or a == "--recursive" for a in cmd.argv[1:]):
+        home = os.path.expanduser("~")
+        cwd = state.get("cwd") or os.getcwd()
+        for word in cmd.words[1:]:
+            val = word.value
+            if word.literal and val.startswith("-"):
+                continue
+            if not word.literal:
+                out.append(("ask", "core", "unknown", "wipe"))
+                break
+            full = os.path.normpath(os.path.join(cwd, os.path.expanduser(val)))
+            base = os.path.basename(full)
+            if val in ("*", "./*") or full in ("/", home, cwd) or base in (".git", ".onbelay") or \
+                    (full == os.path.dirname(cwd)):
+                out.append(("ask", "core", "local", "wipe"))
+                break
+    return out
+
+
+def git_wipe(sub, args):
+    """git clean with -x (it would delete .onbelay), and git reset --hard to a remote branch: ask."""
+    vals = [w.value for w in args]
+    if sub == "clean":
+        letters = "".join(v[1:] for v in vals if v.startswith("-") and not v.startswith("--"))
+        forced = "f" in letters or "--force" in vals
+        return forced and ("x" in letters or "X" in letters)
+    if sub == "reset" and "--hard" in vals:
+        refs = [v for v in vals if not v.startswith("-")]
+        return any(v.startswith(("origin/", "upstream/")) or "@{u" in v for v in refs)
+    return False
+
+
 def judge_cmd(cmd, packs, config, state, raw):
     """Return ([(decision, pack, env, cls)], more Cmds to judge) for one simple command."""
     if cmd.opaque:
@@ -2086,12 +2762,14 @@ def judge_cmd(cmd, packs, config, state, raw):
     cmd = cmd.resolved(state["current"])
     argv_text = cmd.text
     plain = argv_text + "\n" + orig.text + "\n" + env_text
-    out = []
+    out = core_checks(cmd, state)
     if verb_unknown(cmd):
         out.append(("ask", "-", "unknown", "non-literal-verb"))
     more = []
     if cmd.argv0 == "git":
         sub, args, _, shell = git_resolve(cmd, state)
+        if git_wipe(sub, args):
+            out.append(("ask", "core", "local", "wipe"))
         if shell is not None:
             more = expand(shell, cmd.overlay, cmd.ssh_host, 1)
         elif sub in ("checkout", "switch"):
@@ -2121,6 +2799,11 @@ def judge_cmd(cmd, packs, config, state, raw):
         if any(rx.search(text) or rx.search(wide) for rx in pack.deny) or merge:
             out.append(("deny", pack.name, env, "deny-rule"))
             continue
+        if by_argv0 and cmd.argv0 in INFRA_CLIS:
+            found = infra_verdict(cmd, config)
+            if found:
+                out.append((MATRIX[found[0]][found[1]], pack.name, found[0], found[1]))
+            continue
         if by_argv0 and cmd.argv0 in MIGRATION_CLIS:
             found = migration_verdict(cmd, config)
             if found:
@@ -2135,14 +2818,22 @@ def judge_cmd(cmd, packs, config, state, raw):
     return out, more
 
 
+# commands that run text from elsewhere (scripts, recipes, containers) or are checked for every project
+FOLLOW = re.compile(r"(?i)(^|[\s;&|(])(npm|pnpm|yarn|bun|make|gmake|docker|docker-compose|podman|rm|unlink|"
+                    r"shred|truncate|mv|cat|less|more|head|tail|bat|batcat|nl|tac|strings|xxd|od|sed|awk|grep|"
+                    r"egrep|fgrep|rg|ag|sort|cut|env|printenv|export|declare|typeset|set|compgen|manage\.py|"
+                    r"python[0-9.]*)(\s|$)|>|onbelay\.config\.json|\.env")
+
+
 def judge(command, config, cwd):
     """Return (decision, pack, env, cls) for a shell command."""
     if len(command.encode("utf-8", "replace")) > MAX_BYTES:
         return ("ask", "-", "unknown", "too-long")
     packs = load_packs(config, cwd)
     set_interest(packs)
+    _CTX["cwd"], _CTX["files"], _CTX["follows"] = cwd, {}, 0
     hit = gate(command, packs)
-    if not hit and "$" not in command and "`" not in command:
+    if not hit and "$" not in command and "`" not in command and not FOLLOW.search(command):
         return ("allow", "-", "-", "-")
     try:
         queue = expand(command, {}, None, 0)
@@ -2155,6 +2846,8 @@ def judge(command, config, cwd):
             found, more = judge_cmd(queue.pop(0), packs, config, state, command)
             verdicts.extend(found)
             queue[0:0] = more
+    except FollowError:
+        return ("deny", "-", "unknown", "unparsed") if hit else ("ask", "-", "unknown", "too-many-follows")
     except ParseError:
         return ("deny", "-", "unknown", "unparsed") if hit else ("allow", "-", "-", "-")
     if not verdicts:
@@ -2162,12 +2855,137 @@ def judge(command, config, cwd):
     return max(verdicts, key=lambda v: SEVERITY[v[0]])
 
 
-def judge_mcp(tool, config, cwd):
+MCP_FAMILIES = (
+    ("tracker", ("linear", "jira", "clickup", "atlassian", "asana", "notion", "trello", "monday", "confluence")),
+    ("payments", ("stripe",)),
+    ("forge", ("github", "gitlab")),
+    ("db", ("supabase", "neon", "planetscale", "postgres", "postgresql", "mysql", "mongodb", "turso", "cockroach",
+            "cockroachdb", "database")),
+    ("infra", ("vercel", "netlify", "railway", "fly", "flyio", "render", "aws", "gcp", "azure", "cloudflare",
+               "heroku", "digitalocean", "kubernetes")),
+)
+MCP_READ = {"list", "get", "retrieve", "search", "describe", "fetch", "read", "find", "show", "count", "explain",
+            "inspect", "check", "whoami", "view", "resolve", "download", "export", "diff", "compare", "lookup",
+            "preview", "status", "logs", "query_logs", "aggregate", "analyze", "validate", "estimate"}
+MCP_SQL = {"execute_sql", "run_sql", "query", "execute_query", "run_query", "sql", "db_query", "run_sql_transaction",
+           "execute"}
+TESTY = re.compile(r"(?i)(^|[^a-z])(test|testing|dev|development|preview|staging|stage|feat|feature|sandbox|ci|pr)"
+                   r"([^a-z]|$)")
+
+
+def mcp_split(tool):
+    """(server tokens, verb in snake case) for mcp__<server>__<verb>."""
+    parts = tool.split("__")
+    server = "__".join(parts[1:-1]) if len(parts) > 2 else (parts[1] if len(parts) > 1 else "")
+    verb = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", parts[-1]).lower().replace("-", "_")
+    return [t for t in re.split(r"[^a-z0-9]+", server.lower()) if t], verb
+
+
+def mcp_family(tokens):
+    for family, names in MCP_FAMILIES:
+        for name in names:
+            if name in tokens:
+                return family, name
+    return None, None
+
+
+def mcp_strings(value, out):
+    """Every string in a tool input, nested lists and objects included."""
+    if isinstance(value, str):
+        out.append(value)
+    elif isinstance(value, dict):
+        for item in value.values():
+            mcp_strings(item, out)
+    elif isinstance(value, list):
+        for item in value:
+            mcp_strings(item, out)
+    return out
+
+
+def mcp_arg(args, *names):
+    if not isinstance(args, dict):
+        return None
+    for key, value in args.items():
+        if re.sub(r"[^a-z]", "", key.lower()) in names and isinstance(value, (str, bool)):
+            return value
+    return None
+
+
+def mcp_verdict(tool, args, config):
+    """(decision, family, env, cls) for a connector tool of a known family, else None."""
+    tokens, verb = mcp_split(tool)
+    family, name = mcp_family(tokens)
+    if family is None:
+        return None
+    if family == "tracker":
+        return ("allow", family, "-", "-")
+    words = verb.split("_")
+    configured = config["protect"].get("mcp_env", {})
+    override = configured.get(name) or configured.get(family)
+    read = words[0] in MCP_READ or verb in MCP_READ
+    if family == "forge":
+        branch = mcp_arg(args, "branch", "ref", "head")
+        if "merge" in words:
+            env, cls = "production", "write"
+        elif "delete" in words and any(w in words for w in ("repository", "repo")):
+            env, cls = "production", "write"
+        elif verb in ("push_files", "create_or_update_file", "delete_file", "delete_branch", "update_ref"):
+            target = branch if isinstance(branch, str) else None
+            env = "production" if target is None or protected(target, config) else "local"
+            cls = "write"
+        else:
+            return ("allow", family, "-", "-")
+        env = override or env
+        return (MATRIX[env][cls], family, env, cls)
+    if family == "db" and verb in MCP_SQL:
+        texts = [v for k, v in (args or {}).items() if isinstance(v, str) and
+                 re.sub(r"[^a-z]", "", k.lower()) in ("query", "sql", "statement", "sqls", "queries")]
+        if not texts:
+            texts = mcp_strings(args or {}, [])
+        cls = "read" if texts and all(sql_is_read(t, "psql") for t in texts) else "write"
+    elif family == "db" and "branch" in words and words[0] == "create":
+        return ("allow", family, "test", "write")
+    elif read:
+        if family == "infra":
+            return ("allow", family, "-", "read")
+        cls = "read"
+    else:
+        cls = "write"
+    if override:
+        env = override
+    elif family == "payments":
+        text = json.dumps(args or {})
+        env = "test" if re.search(r"\b[sr]k_test_|\"livemode\":\s*false", text) else "production"
+    elif family == "db":
+        branch = mcp_arg(args, "branch", "branchid", "branchname", "branchref")
+        env = "test" if isinstance(branch, str) and TESTY.search(branch) else "production"
+        if "merge" in words or "promote" in words:
+            env = "production"
+    else:
+        target = mcp_arg(args, "target", "environment", "env", "environmentname", "prod", "production")
+        if target is True or (isinstance(target, str) and target.lower() in ("production", "prod")):
+            env = "production"
+        elif isinstance(target, str) and target.lower() in ("staging", "stage"):
+            env = "staging"
+        elif isinstance(target, str) and TESTY.search(target):
+            env = "test"
+        else:
+            env = "unknown"
+    return (MATRIX[env][cls], family, env, cls)
+
+
+def judge_mcp(tool, config, cwd, args=None):
     best = ("allow", "-", "-", "-")
+    family = mcp_verdict(tool, args, config)
+    if family is not None:
+        best = family
+    low = tool.lower()
     for pack in load_packs(config, cwd):
-        if not any(fnmatch.fnmatchcase(tool, g) for g in pack.mcp):
+        if family is not None and pack.builtin:
+            continue  # the family rules above already judged this connector
+        if not any(fnmatch.fnmatchcase(low, g.lower()) for g in pack.mcp):
             continue
-        cls = "read" if any(fnmatch.fnmatchcase(tool, g) for g in pack.mcp_read) else "write"
+        cls = "read" if any(fnmatch.fnmatchcase(low, g.lower()) for g in pack.mcp_read) else "write"
         env = config["protect"].get("mcp_env", {}).get(pack.name, "production")
         verdict = (MATRIX[env][cls], pack.name, env, cls)
         if SEVERITY[verdict[0]] > SEVERITY[best[0]]:
@@ -2197,6 +3015,10 @@ HINTS = {
     "too-long": "The command is over 64 KiB, so it was not judged; split it or put it in a reviewed script.",
     "secrets": "This prints or reads stored credentials; agents never do that.",
     "deny-rule": "Merges, protected pushes and pattern kills are the human's; park a card and move on.",
+    "guard-off": "This would delete or empty the guard's own config or packs; a human changes those.",
+    "wipe": "This would delete the repository, its history or onbelay's state; a human confirms that.",
+    "too-many-follows": "The scripts or recipes this runs go deeper than the guard follows; run the steps directly.",
+    "code": "Code here starts a process or a network call that names a guarded tool; a human confirms it.",
 }
 
 
@@ -2273,7 +3095,7 @@ def hook_body(data):
         verdict = judge(what, config, cwd)
     else:
         what = tool
-        verdict = judge_mcp(tool, config, cwd)
+        verdict = judge_mcp(tool, config, cwd, data.get("tool_input"))
     decision = verdict[0]
     if decision == "allow":
         return 0

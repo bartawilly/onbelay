@@ -1,0 +1,15 @@
+{
+  "name": "infra",
+  "version": 1,
+  "triggers": ["kubectl", "helm", "terraform", "tofu", "pulumi", "vercel", "netlify", "fly", "railway"],
+  "match": {
+    "argv0": ["kubectl", "helm", "terraform", "tofu", "pulumi", "vercel", "netlify", "fly", "flyctl", "railway"],
+    "text": [],
+    "mcp": []
+  },
+  "env": {"extract": null, "vars": [], "rules": []},
+  "read": [],
+  "secrets": [],
+  "deny": [],
+  "mcp_read": []
+}

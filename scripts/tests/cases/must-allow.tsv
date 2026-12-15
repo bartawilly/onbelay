@@ -151,4 +151,53 @@ allow	flyway -url=jdbc:postgresql://localhost:5432/app migrate
 allow	rails db:migrate
 allow	bundle exec rails db:migrate
 allow	bin/rails generate migration AddUsers
-allow	RAILS_ENV=test rails db:reset
+allow	DATABASE_URL={LU} RAILS_ENV=test rails db:reset
+allow	goose postgres {LU} up
+allow	goose sqlite3 ./app.db up
+allow	goose create add_users sql
+allow	migrate -database {LU} -path db/migrations up
+allow	dbmate --url {LU} up
+allow	dbmate new add_users
+allow	atlas migrate diff --dev-url docker://postgres/15 add_users
+allow	sqlx migrate add users
+allow	DATABASE_URL={LU} sqlx migrate run
+allow	docker compose exec db psql -U postgres -c "select 1"
+allow	docker compose exec db psql -U postgres -c "drop table t"
+allow	docker exec -it web ls
+allow	DATABASE_URL={LU} python manage.py flush --noinput
+allow	python manage.py runserver
+allow	python manage.py makemigrations
+allow	rails console
+allow	kubectl get pods
+allow	kubectl --context kind-dev apply -f deploy.yaml
+allow	kubectl --context minikube delete pod x
+allow	kubectl describe pod x
+allow	terraform plan
+allow	terraform init
+allow	TF_WORKSPACE=dev terraform apply
+allow	helm list
+allow	helm template web ./chart
+allow	helm --kube-context kind-dev upgrade --install web ./chart
+allow	pulumi preview
+allow	pulumi up --stack dev
+allow	vercel
+allow	vercel deploy
+allow	vercel env pull
+allow	netlify deploy
+allow	fly status
+allow	railway status
+allow	gh release view v1
+allow	gh secret list
+allow	rm -rf node_modules
+allow	rm -rf dist build
+allow	git clean -fd
+allow	git reset --hard HEAD
+allow	cat onbelay.config.json
+allow	cp onbelay.config.json /tmp/backup.json
+allow	cat .env.example
+allow	cut -d= -f1 .env
+allow	grep -c . .env
+allow	env | cut -d= -f1
+allow	grep -l DATABASE_URL .env
+allow	env NODE_ENV=test npm test
+allow	env -i PATH=/usr/bin npm test

@@ -8,6 +8,19 @@
     "tier": {"type": "string", "enum": ["LIGHT", "UI", "STANDARD", "DEEP"]},
     "env": {"type": "string", "enum": ["local", "test", "staging", "production"]},
     "strings": {"type": "array", "items": {"type": "string"}},
+    "hosts": {
+      "type": "array",
+      "items": {
+        "type": ["string", "object"],
+        "pattern": "^(?!.*://)[^@]*$",
+        "required": ["host", "db"],
+        "additionalProperties": false,
+        "properties": {
+          "host": {"type": "string", "pattern": "^(?!.*://)[^@/]+$"},
+          "db": {"type": "string", "pattern": "^[^@/:]+$"}
+        }
+      }
+    },
     "model": {
       "type": "object",
       "additionalProperties": false,
@@ -99,9 +112,10 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "local": {"$ref": "#/definitions/strings"},
-            "staging": {"$ref": "#/definitions/strings"},
-            "production": {"$ref": "#/definitions/strings"}
+            "local": {"$ref": "#/definitions/hosts"},
+            "test": {"$ref": "#/definitions/hosts"},
+            "staging": {"$ref": "#/definitions/hosts"},
+            "production": {"$ref": "#/definitions/hosts"}
           }
         },
         "mcp_env": {"type": "object", "additionalProperties": {"$ref": "#/definitions/env"}}
