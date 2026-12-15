@@ -4,9 +4,31 @@ All notable changes to onbelay are recorded here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-15
+
+Shaped by the first outside user and a study of how people talk to coding agents.
+
+### Changed
+
+- **You talk; the agent runs onbelay.** Say "add login with email and password", paste a ticket or a link, say "I'm heading out" or "I'm back, what happened?": the agent adds the jobs, sizes them, arms and ends away mode and records your answers. A bare ticket key it cannot open gets one plain question, never a guess. One real session of this is on record (`docs/receipts/2026-12-15-plain-words-session.md`).
+- **Found work is suggested, not built.** Problems the agent finds itself go on the list as suggestions; say "do <title>" to start one. `away.build_found_work` brings back the old behaviour.
+- **Plain words.** The brief reads Done / Needs you / Found, not started / Not started; ids only in parentheses. Leaving states the limits aloud. Away mode now stops after 2 hours by default (was 8).
+- **Setup asks once.** It detects your stack, branches and risky folders, shows the plan in plain words and asks "OK, or what should change?". It validates before writing, has a dry run, and folder rules like `app/api/` now cover the whole folder (rules that match nothing warn).
+- **Leaving with auto mode.** The docs follow how Claude Code works now: interactive sessions start in auto mode; headless runs use `--permission-mode auto`.
+
 ### Added
 
-- Receipt for installing from the GitHub URL with Claude Code and `npx skills` (`docs/receipts/2026-12-15-url-install.md`).
+- **Guard coverage:** connector (MCP) tools judged by family and verb in any letter case (refunds, merges, SQL writes, deploys); database migration and admin CLIs (Supabase, Prisma, Drizzle, Knex, Sequelize, Alembic, Flyway, Rails, goose, golang-migrate, dbmate) by their real target; package scripts, Make recipes, `docker exec` and `.env`-loading tools followed; a new `infra` pack (kubectl, terraform, helm, pulumi and production deploys); repo-admin, wipe and secret-printing rules; the guard's own files cannot be removed or silently edited.
+- **Config:** host/db entries and a `test` environment, so a test database on a production server can be marked; `guard.config_file_databases`.
+- **The "day with onbelay" chat strip** in the README, and a new share card.
+- Receipts: install from the GitHub URL; the plain-words session.
+
+### Fixed
+
+- Git hooks live in the git folder, so they survive new checkouts and worktrees and keep chaining your own hooks.
+- Default and protected branches (`master`, `develop`, `release/*`) are detected.
+- Dependabot, Renovate and lockfile-only pull requests no longer fail the Tier check.
+- A database target the guard cannot resolve is never treated as local, in any position on the line.
 
 ## [0.1.0] - 2026-12-15
 
@@ -35,5 +57,6 @@ First release. What each agent supports, and the receipt behind it, is in `capab
 - Agent hooks exist for Claude Code only. Cursor, Gemini CLI, OpenCode and GitHub Copilot are untested.
 - Installs from the GitHub URL have not been rehearsed; the receipts used a local path.
 
-[Unreleased]: https://github.com/bartawilly/onbelay/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/bartawilly/onbelay/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/bartawilly/onbelay/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/bartawilly/onbelay/releases/tag/v0.1.0
