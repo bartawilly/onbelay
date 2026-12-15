@@ -122,3 +122,33 @@ allow	pg_dump mydb -t "$T"
 allow	mysqldump mydb "$TABLE"
 allow	psql mydb -f "$SEED"
 allow	B=$(git branch --show-current); git push -u origin "$B"
+allow	supabase start
+allow	supabase stop
+allow	supabase status
+allow	supabase db reset
+allow	npx supabase migration new add_users
+allow	supabase migration up
+allow	supabase db diff -f add_users
+allow	supabase gen types typescript --local
+allow	supabase db push --local
+allow	supabase db push --db-url {LU}
+allow	supabase link --project-ref abcdefghijkl
+allow	supabase db dump --local
+allow	supabase projects list
+allow	DATABASE_URL={LU} npx prisma migrate deploy
+allow	DATABASE_URL={LU} npx prisma migrate dev
+allow	npx prisma generate
+allow	npx prisma format
+allow	npx prisma db execute --url {LU} --file x.sql
+allow	DATABASE_URL={LU} pnpm exec drizzle-kit push
+allow	npx drizzle-kit generate
+allow	npx knex migrate:make add_users
+allow	DATABASE_URL={LU} npx knex migrate:latest
+allow	npx sequelize-cli migration:generate --name add-users
+allow	alembic revision -m "add users"
+allow	DATABASE_URL={LU} alembic upgrade head
+allow	flyway -url=jdbc:postgresql://localhost:5432/app migrate
+allow	rails db:migrate
+allow	bundle exec rails db:migrate
+allow	bin/rails generate migration AddUsers
+allow	RAILS_ENV=test rails db:reset

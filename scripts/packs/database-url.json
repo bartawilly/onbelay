@@ -3,10 +3,12 @@
   "version": 1,
   "triggers": ["psql", "pg_dump", "pg_restore", "createdb", "dropdb", "mysql", "mongosh", "mongodump",
                "mongorestore", "redis-cli", "mariadb", "DATABASE_URL", "PGPASSWORD", "PGHOST", "PGSERVICE",
-               "PGDATABASE", "postgres:", "postgresql:", "mongodb", "redis:", "rediss:"],
+               "PGDATABASE", "postgres:", "postgresql:", "mongodb", "redis:", "rediss:", "supabase", "prisma",
+               "drizzle-kit", "knex", "sequelize", "alembic", "flyway", "FLYWAY_URL", "rails", "rake"],
   "match": {
     "argv0": ["psql", "pg_dump", "pg_dumpall", "pg_restore", "createdb", "dropdb", "mysql", "mysqldump",
-              "mariadb", "mongosh", "mongodump", "mongorestore", "redis-cli"],
+              "mariadb", "mongosh", "mongodump", "mongorestore", "redis-cli", "supabase", "prisma",
+              "drizzle-kit", "knex", "sequelize", "sequelize-cli", "alembic", "flyway", "rails", "rake"],
     "text": ["\\b(postgres|postgresql|mysql|mongodb|mongodb\\+srv|redis|rediss)://",
              "\\bDATABASE_URL\\b", "\\bPGPASSWORD\\b", "\\bPG(HOST|HOSTADDR|SERVICE|SERVICEFILE|DATABASE)\\b"],
     "mcp": ["mcp__*postgres*", "mcp__*mysql*", "mcp__*database*"]

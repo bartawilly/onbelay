@@ -266,7 +266,7 @@ Measured from the tree by `make facts`, which fails when this table and the tree
 |---|---:|---:|---:|
 | Skills (`skills/*/SKILL.md`) | 10 | 10 | 33,432 |
 | Agents (`agents/*.md`) | 5 | 5 | 7,774 |
-| Scripts (`scripts/*.py`, shared `_lib.py` not counted) | 12 | 12 | 180,928 |
+| Scripts (`scripts/*.py`, shared `_lib.py` not counted) | 12 | 12 | 191,332 |
 | Always loaded (AGENTS block 1,500 + descriptions 2,638 + session-start cap 1,536) | - | 8,192 | 5,674 |
 <!-- /facts -->
 

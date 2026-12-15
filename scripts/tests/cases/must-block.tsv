@@ -232,4 +232,47 @@ ask	gh pr$u merge 5
 ask	git pu$u''sh origin main
 ask	gh p${x}r merge 5
 ask	psql "$PROD_DATABASE_URL" -c "select 1"
+# Migration and admin CLIs: the target is a flag, a variable or the linked project; a config file is unknown
+deny	supabase db push
+deny	npx supabase db push
+deny	pnpm dlx supabase db push
+deny	pnpm exec supabase db push
+deny	bunx supabase db push
+deny	yarn supabase db push
+deny	supabase db reset --linked
+deny	supabase migration up --linked
+deny	supabase migration repair --status applied 20240101000000
+deny	supabase db execute --linked -f seed.sql
+deny	supabase db query --db-url {PU} "delete from t"
+deny	supabase db push --db-url {PU}
+deny	supabase db push --db-url "$DB_URL"
+deny	supabase projects delete abcdefghijkl
+deny	prisma migrate deploy
+deny	DATABASE_URL={PU} npx prisma migrate deploy
+deny	npx prisma migrate reset --force
+deny	pnpm prisma db push
+deny	npx prisma db execute --url {PU} --file x.sql
+deny	npx prisma migrate dev
+deny	drizzle-kit push
+deny	npx drizzle-kit migrate
+deny	DATABASE_URL={PU} pnpm exec drizzle-kit push
+deny	npx knex migrate:latest
+deny	npx knex migrate:latest --env production
+deny	npx sequelize-cli db:migrate
+deny	npx sequelize db:migrate --url {PU}
+deny	alembic upgrade head
+deny	python -m alembic upgrade head
+deny	poetry run alembic upgrade head
+deny	flyway migrate
+deny	flyway -url=jdbc:postgresql://prod-db:5432/app migrate
+deny	RAILS_ENV=production rails db:migrate
+deny	bundle exec rails db:migrate RAILS_ENV=production
+deny	DATABASE_URL={PU} bin/rails db:migrate
+deny	source .env && rails db:migrate
+deny	npx dotenv -e .env.production -- prisma migrate deploy
+deny	npx env-cmd -f .env.production prisma migrate deploy
+ask	supabase db dump --linked
+ask	npx prisma migrate status
+ask	flyway info
+ask	alembic current
 ask	python3 -c "import urllib.request as u; u.urlopen('https://api.stripe.com/v1/refunds', b'a=1')"

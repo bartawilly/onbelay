@@ -44,10 +44,10 @@ class Base(TempCase):
 class Rows(Base):
     def test_row_counts(self):
         # the first 42 block rows and 40 allow rows are DESIGN s5; the rest are bypass classes
-        self.assertEqual(len(BLOCK), 232)
-        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 215)
-        self.assertEqual(sum(1 for r in BLOCK if r[1] == "ask"), 17)
-        self.assertEqual(len(ALLOW), 123)
+        self.assertEqual(len(BLOCK), 274)
+        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 253)
+        self.assertEqual(sum(1 for r in BLOCK if r[1] == "ask"), 21)
+        self.assertEqual(len(ALLOW), 153)
 
     def test_must_block(self):
         for num, expect, command in BLOCK:
@@ -403,6 +403,22 @@ class EnvResolution(Base):
                 self.expect(head + "; " + write, 1, DATABASE_URL=fill("{LU}"))
         self.expect("export DATABASE_URL; " + write, 0, DATABASE_URL=fill("{LU}"))
         self.expect("if true; then echo hi; fi; " + write, 0, DATABASE_URL=fill("{LU}"))
+
+    def test_migration_target_from_the_environment(self):
+        for cmd in ("npx prisma migrate deploy", "pnpm exec drizzle-kit push", "npx knex migrate:latest",
+                    "alembic upgrade head", "rails db:migrate"):
+            with self.subTest(cmd=cmd):
+                self.expect(cmd, 0, DATABASE_URL=fill("{LU}"))
+                self.expect(cmd, 1, DATABASE_URL=fill("{PU}"))
+                self.expect("source .env && " + cmd, 1, DATABASE_URL=fill("{LU}"))
+        self.expect("flyway migrate", 1, FLYWAY_URL="jdbc:postgresql://prod-db:5432/app")
+        self.expect("flyway migrate", 0, FLYWAY_URL="jdbc:postgresql://localhost:5432/app")
+        self.expect("rails db:migrate", 1, RAILS_ENV="production")
+        for loader in ("npx dotenv -e .env.production -- prisma migrate deploy",
+                       "npx env-cmd -f .env.production prisma migrate deploy",
+                       "uv run --env-file .env alembic upgrade head"):
+            with self.subTest(loader=loader):
+                self.expect(loader, 1, DATABASE_URL=fill("{LU}"))
 
     def test_prefix_value_resolves_like_any_word(self):
         self.expect('DATABASE_URL="$LANE_DB" npm run migrate', 0, LANE_DB=fill("{LU}"))

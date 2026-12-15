@@ -24,7 +24,8 @@ A command is judged only when a pack trigger appears in it, also once quotes and
 - `gh` and `glab` with flags anywhere, their `api` calls by method and endpoint, and HTTP clients sending a write (not a GET) to a merge endpoint;
 - database targets from URLs (including `?host=`, `?hostaddr=` and `?service=`), conninfo strings, `-h` (also inside `-Xh`), `PGHOST`, `PGHOSTADDR`, `PGDATABASE`, `PGSERVICE` and the service files. A target counts as local only when it provably is: `localhost`, `127.0.0.1`, `::1`, a socket path, or no host and no service;
 - SQL by statement: a read is `select`, `show`, `explain`, `table`, `values` or `with` with no writing keyword, no `into` and no known side-effect function. `\i`, `\copy ... from`, `\!`, `-f` and stdin count as writes;
-- `curl` by method and data flags (also in short-flag clusters), so a data upload is never mistaken for a read.
+- `curl` by method and data flags (also in short-flag clusters), so a data upload is never mistaken for a read;
+- migration and admin CLIs, by verb and target (the `database-url` pack): `supabase`, `prisma`, `drizzle-kit`, `knex`, `sequelize`/`sequelize-cli`, `alembic`, `flyway`, `rails`/`rake db:*`, also through `npx`, `pnpm exec|dlx`, `pnpm|yarn|bun <cli>`, `bunx`, `bundle exec`, `poetry|uv|pipenv|pdm run` and `python -m`. The target is a URL flag (`--db-url`, `--url`, `-url=`), else `DATABASE_URL` (`FLYWAY_URL` for flyway), resolved like any other value. When neither names it, the CLI reads it from a config file the guard does not open, so it is unknown: a write is refused, a read asks. Exceptions: Supabase works on its local stack unless the call says `--linked`, `--project-ref`, `--project-id` or `--db-url`, or the verb defaults to the linked project (`db push`, `db dump`, `db pull`, `migration repair`, `migration list`); `supabase projects delete` counts as production. Rails without `DATABASE_URL` follows `RAILS_ENV`/`RACK_ENV` (development and test are local). `--env production` (knex, sequelize) counts as production. Verbs that touch no database (`supabase start`, `migration new`, `prisma generate`, `drizzle-kit generate`, `alembic revision`) pass. `dotenv`, `env-cmd` and `--env-file` load an environment file, so values after them are unknown;
 
 Each case is a row in `scripts/tests/cases/must-block.tsv` or `must-allow.tsv`, and `make check` runs every row.
 
@@ -35,7 +36,8 @@ Each case is a row in `scripts/tests/cases/must-block.tsv` or `must-allow.tsv`, 
 - A `select` that calls a function with side effects outside the known list.
 - Interpreter code that builds its command at run time (from variables, files or input), and network calls in code that names no guarded service.
 - More than 256 exported variables that a pack could match on one line: the line is refused when it names a guarded program.
-- Programs that read their own configuration, such as a migration tool that takes its database from a file.
+- Package scripts: `pnpm run db:push`, `npm run migrate` or `yarn db:migrate` run whatever `package.json` says, which the guard does not read, so they pass. Call the CLI directly (`pnpm exec prisma migrate deploy`) to have it judged.
+- Programs that read their own configuration and are not in the list above, and a database other than the one in `DATABASE_URL` named by a Prisma schema or Drizzle config.
 - Printing secrets in ways other than `printenv NAME`, `echo $NAME` or an environment dump filtered by name: a bare `env` or `printenv`, a dump sorted before the filter, and `cat .env` are not judged.
 
 Report a command that should be refused and is not through the process in `SECURITY.md`.

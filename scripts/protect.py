@@ -859,6 +859,18 @@ def expand(text, overlay, ssh_host, depth):
     return out
 
 
+RUNNERS = {"bundle": ("exec",), "poetry": ("run",), "uv": ("run",), "pipenv": ("run",), "pdm": ("run",)}
+RUNNER_ARG = {"--with", "--python", "-p", "--project", "--directory", "--env-file", "--group", "--extra",
+              "--gemfile", "--package", "--frozen"}
+
+
+def loaded(overlay):
+    """The view after a wrapper loads an environment file: inherited values become unknown."""
+    scope = Scope(overlay)
+    scope.taint()
+    return scope.view()
+
+
 def unwrap(words, overlay, ssh_host, depth, seg, piped):
     xargs = False
     base = overlay  # the command's own words expand before its NAME=value prefixes apply
@@ -986,6 +998,28 @@ def unwrap(words, overlay, ssh_host, depth, seg, piped):
             del words[:2]
             skip_options(words, NPX_ARG)
             continue
+        if name in ("pnpm", "yarn", "bun") and len(words) > 1 and \
+                os.path.basename(words[1].value).lower() in MIGRATION_CLIS:
+            words.pop(0)  # `pnpm prisma ...` runs the package's own binary
+            continue
+        if name in RUNNERS and len(words) > 1 and words[1].value in RUNNERS[name]:
+            del words[:2]
+            loads = any(w.value.startswith("--env-file") for w in words if w.value.startswith("-"))
+            skip_options(words, RUNNER_ARG)
+            if loads:
+                overlay = loaded(overlay)
+            continue
+        if name in ("dotenv", "env-cmd"):
+            # these load an environment file, then run the command after their options (or after --)
+            words.pop(0)
+            while words and words[0].value.startswith("-"):
+                opt = words.pop(0).value
+                if opt == "--":
+                    break
+                if opt in ("-e", "-f", "-c", "-v", "-p", "--file", "--environments") and words:
+                    words.pop(0)
+            overlay = loaded(overlay)
+            continue
         if name in SHELLS:
             rest = words[1:]
             script, stdin = None, False
@@ -1022,6 +1056,9 @@ def unwrap(words, overlay, ssh_host, depth, seg, piped):
         if name in ("source", ".") and len(words) > 1:
             return [cmd(opaque=not words[1].literal)]
         if INTERPRETERS.match(name):
+            if name.startswith("python") and len(words) > 2 and words[1].value == "-m":
+                del words[:2]  # python -m alembic runs the module as a program
+                continue
             code = inline_code(name, words[1:])
             if code is None and seg is not None and seg.stdin is not None:
                 positional = [w.value for w in words[1:] if not w.value.startswith("-") or w.value == "-"]
@@ -1755,6 +1792,196 @@ def prints_secret(cmd, pack):
     return False
 
 
+MIGRATION_CLIS = {"supabase", "prisma", "drizzle-kit", "knex", "sequelize", "sequelize-cli", "alembic", "flyway",
+                  "rails", "rake"}
+MIGRATION_VALUE_FLAGS = {"--db-url", "--url", "--from-url", "--to-url", "--file", "-f", "--schema", "--env",
+                         "--status", "--project-ref", "--project-id", "--name", "--config", "-c", "--workdir",
+                         "--password", "-p", "-x", "-m", "--message", "-n", "--to", "--from", "--knexfile",
+                         "--migrations-path", "--seeders-path", "--options-path", "--url-env", "--output", "-o"}
+SUPABASE_REMOTE = {("db", "push"), ("db", "dump"), ("db", "pull"), ("migration", "repair"), ("migration", "list")}
+SUPABASE_WRITE = {("db", "push"), ("db", "reset"), ("db", "execute"), ("db", "query"), ("migration", "up"),
+                  ("migration", "down"), ("migration", "repair"), ("migration", "squash")}
+SUPABASE_READ = {("db", "dump"), ("db", "pull"), ("db", "lint"), ("db", "diff"), ("migration", "list")}
+RAILS_READ = {"db:migrate:status", "db:version", "db:schema:dump", "db:structure:dump", "db:schema:cache:dump"}
+
+
+def cli_args(cmd):
+    """(positional words, flags {name: (value, known)}, KEY=VALUE arguments {key: (value, known)})."""
+    pos, flags, assigns = [], {}, {}
+    words = cmd.words[1:]
+    idx = 0
+    while idx < len(words):
+        w = words[idx]
+        idx += 1
+        val = w.value
+        if val.startswith("-") and len(val) > 1:
+            name, eq, rest = val.partition("=")
+            if eq:
+                flags[name] = (rest, w.literal)
+            elif name in MIGRATION_VALUE_FLAGS and idx < len(words):
+                flags[name] = (words[idx].value, words[idx].literal)
+                idx += 1
+            else:
+                flags[name] = (None, True)
+            continue
+        pair = ASSIGN.match(val)
+        if pair and not val.startswith("db:"):
+            assigns[pair.group(1)] = (pair.group(2), w.literal)
+            continue
+        pos.append(w)
+    return pos, flags, assigns
+
+
+def target_env(value, cmd, config):
+    """The environment of a database URL or conninfo; unknown when no host can be read from it."""
+    low = value.strip().lower()
+    if low.startswith(("file:", "sqlite:")):
+        return "local"
+    hosts, services = [], []
+    scan_conn(value, hosts, services)
+    for name in services:
+        hosts.extend(service_hosts(name, cmd))
+    hosts = [h for h in hosts if h.strip()]
+    if not hosts:
+        return "unknown"
+    return worst([classify_host(h, config, bool(cmd.ssh_host)) for h in hosts])
+
+
+def migration_target(cmd, flags, url_flags, env_names, config, default="unknown"):
+    """A flag naming the database wins, then a variable (line, then the hook's environment), else default."""
+    for name in url_flags:
+        if name in flags:
+            value, known = flags[name]
+            if not known or not value:
+                return "unknown"
+            return target_env(value, cmd, config)
+    for name in env_names:
+        value = env_value(cmd, name, True)
+        if not value:
+            continue
+        if value == UNKNOWN_VALUE or "$" in value or "`" in value:
+            return "unknown"
+        return target_env(value, cmd, config)
+    return default
+
+
+def named_env(value):
+    """An environment named by --env or RAILS_ENV: production and staging count; unknown if unresolved."""
+    if value is None:
+        return None
+    if value == UNKNOWN_VALUE or "$" in value or "`" in value:
+        return "unknown"
+    low = value.lower()
+    if low in ("production", "prod"):
+        return "production"
+    if low in ("staging", "stage"):
+        return "staging"
+    return "local"
+
+
+def migration_verdict(cmd, config):
+    """(env, cls) for a migration or admin CLI call that touches a database, else None."""
+    pos, flags, assigns = cli_args(cmd)
+    tool = cmd.argv0
+    if any(not w.literal for w in pos[:2]):
+        return ("unknown", "write")
+    verbs = [w.value for w in pos]
+    first = verbs[0] if verbs else ""
+    second = verbs[1] if len(verbs) > 1 else ""
+    if tool == "supabase":
+        if first == "projects":
+            return ("production", "write") if second == "delete" else None
+        pair = (first, second)
+        if first == "inspect":
+            cls, remote = "read", True
+        elif pair in SUPABASE_WRITE or first == "seed":
+            cls, remote = "write", pair in SUPABASE_REMOTE
+        elif pair in SUPABASE_READ or first == "gen":
+            cls, remote = "read", pair in SUPABASE_REMOTE
+        else:
+            return None
+        if "--db-url" in flags:
+            return migration_target(cmd, flags, ["--db-url"], [], config), cls
+        if any(f in flags for f in ("--linked", "--project-id", "--project-ref")):
+            return "unknown", cls
+        if "--local" in flags:
+            return "local", cls
+        return ("unknown" if remote else "local"), cls
+    if tool == "prisma":
+        if first == "migrate":
+            cls = {"deploy": "write", "reset": "write", "dev": "write", "resolve": "write", "status": "read"}.get(second)
+            if second == "diff" and any(f in flags for f in ("--from-url", "--to-url")):
+                cls = "read"
+        elif first == "db":
+            cls = {"push": "write", "execute": "write", "seed": "write", "pull": "read"}.get(second)
+        elif first == "studio":
+            cls = "read"
+        else:
+            cls = None
+        if cls is None:
+            return None
+        return migration_target(cmd, flags, ["--url", "--from-url", "--to-url"], ["DATABASE_URL"], config), cls
+    if tool == "drizzle-kit":
+        cls = {"push": "write", "migrate": "write", "drop": "write", "pull": "read", "introspect": "read",
+               "studio": "read"}.get(first)
+        if cls is None:
+            return None
+        return migration_target(cmd, flags, ["--url"], ["DATABASE_URL"], config), cls
+    if tool in ("knex", "sequelize", "sequelize-cli"):
+        if tool == "knex":
+            if first in ("migrate:status", "migrate:list", "migrate:currentVersion"):
+                cls = "read"
+            elif (first.startswith("migrate:") and first != "migrate:make") or first == "seed:run":
+                cls = "write"
+            else:
+                return None
+        else:
+            if first == "db:migrate:status":
+                cls = "read"
+            elif first.startswith("db:"):
+                cls = "write"
+            else:
+                return None
+        env = migration_target(cmd, flags, ["--url"], ["DATABASE_URL"], config)
+        named = named_env(flags["--env"][0] if "--env" in flags and flags["--env"][1] else
+                          (UNKNOWN_VALUE if "--env" in flags else None))
+        return (worst([env, named]) if named and named != "local" else env), cls
+    if tool == "alembic":
+        if first in ("upgrade", "downgrade", "stamp"):
+            cls = "write"
+        elif first in ("current", "check") or (first == "revision" and "--autogenerate" in flags):
+            cls = "read"
+        else:
+            return None
+        return migration_target(cmd, flags, [], ["DATABASE_URL"], config), cls
+    if tool == "flyway":
+        verb = next((v for v in verbs if not v.startswith("-")), "")
+        cls = {"migrate": "write", "clean": "write", "repair": "write", "baseline": "write", "undo": "write",
+               "info": "read", "validate": "read"}.get(verb)
+        if cls is None:
+            return None
+        return migration_target(cmd, flags, ["-url"], ["FLYWAY_URL"], config), cls
+    if tool in ("rails", "rake"):
+        tasks = [v for v in verbs if v.startswith("db:")]
+        if not tasks:
+            return None
+        cls = "read" if all(t in RAILS_READ for t in tasks) else "write"
+        envs = []
+        if "DATABASE_URL" in assigns:
+            value, known = assigns["DATABASE_URL"]
+            envs.append(target_env(value, cmd, config) if known else "unknown")
+        else:
+            envs.append(migration_target(cmd, flags, [], ["DATABASE_URL"], config, default="local"))
+        for name in ("RAILS_ENV", "RACK_ENV"):
+            if name in assigns:
+                value, known = assigns[name]
+                envs.append(named_env(value if known else UNKNOWN_VALUE))
+            else:
+                envs.append(named_env(env_value(cmd, name, True)) or "local")
+        return worst(envs), cls
+    return None
+
+
 VERB_WORDS = {"git": (("push", "send-pack"), 1, GIT_GLOBAL_ARG | {"-c"}),
               "gh": (("pr", "merge", "api"), 2, FORGE_VALUE),
               "glab": (("mr", "merge", "accept", "api"), 2, FORGE_VALUE)}
@@ -1893,6 +2120,11 @@ def judge_cmd(cmd, packs, config, state, raw):
             (cmd.argv0 in HTTP_CLIENTS and MERGE_URL.search(argv_text) and http_is_write(cmd)))
         if any(rx.search(text) or rx.search(wide) for rx in pack.deny) or merge:
             out.append(("deny", pack.name, env, "deny-rule"))
+            continue
+        if by_argv0 and cmd.argv0 in MIGRATION_CLIS:
+            found = migration_verdict(cmd, config)
+            if found:
+                out.append((MATRIX[found[0]][found[1]], pack.name, found[0], found[1]))
             continue
         cls = "read" if any(rx.search(argv_text) for rx in pack.read) else "write"
         if cls == "read" and cmd.argv0 in SQL_CLIENTS:
