@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1280, height=640" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <!-- Source of assets/social-card.png (1280x640), the picture a shared link shows.
+         render.sh stages this page as index.html beside a copy of assets/, so this path resolves there. -->
+    <script src="assets/rig.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1280px; height: 640px; overflow: hidden; background: #f8f2e6; }
+      #root { position: relative; width: 1280px; height: 640px; overflow: hidden; background: #f8f2e6; }
+      svg { position: absolute; inset: 0; }
+      text { font-family: "Outfit", sans-serif; }
+      .mono { font-family: "IBM Plex Mono", monospace; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="1" data-width="1280" data-height="640">
+      <svg id="card" viewBox="0 0 1280 640" width="1280" height="640" data-layout-allow-overflow>
+        <defs>
+          <pattern id="holes" width="118" height="118" x="22" y="14" patternUnits="userSpaceOnUse">
+            <circle cx="59" cy="59" r="6.5" fill="#e7dcc7" />
+          </pattern>
+        </defs>
+        <rect width="1280" height="640" fill="#f8f2e6" />
+        <rect width="1280" height="640" fill="url(#holes)" />
+
+        <!-- tickets that are done, each with the commit that did it -->
+        <g id="tickets"></g>
+
+        <!-- everything on the rope is drawn in the film's own units and scaled as one piece -->
+        <g id="scene">
+          <g id="prod">
+            <rect x="2440" y="248" width="240" height="312" rx="28" fill="#1d2733" />
+            <circle cx="2560" cy="386" r="92" fill="#b3262b" />
+            <circle cx="2560" cy="378" r="86" fill="#e5484d" />
+            <ellipse cx="2532" cy="340" rx="36" ry="20" fill="#ffffff" opacity="0.45" transform="rotate(-24 2532 340)" />
+            <text x="2560" y="532" font-size="50" font-weight="700" fill="#f7f3ea" text-anchor="middle" letter-spacing="3">PROD</text>
+          </g>
+          <g id="crimp"></g>
+          <g id="rope">
+            <path id="rope-a" fill="none" stroke="#e6a100" stroke-width="11" stroke-linecap="round" />
+            <path id="rope-b" fill="none" stroke="#1d5fc4" stroke-width="11" stroke-dasharray="3 14" />
+            <g id="biner"><rect x="-13" y="-24" width="26" height="46" rx="13" fill="none" stroke="#b97f00" stroke-width="8" /></g>
+          </g>
+        </g>
+
+        <!-- the wordmark, with its rope for an l -->
+        <g id="mark" fill="none" stroke="#1d2733" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="40" cy="90" r="30" />
+          <path d="M88 120V60M88 85a25 25 0 0 1 50 0v35" />
+          <path d="M160 24v96" />
+          <circle cx="190" cy="90" r="30" />
+          <path d="M234 90h60a30 30 0 1 0-8.8 21.2" />
+          <circle cx="372" cy="90" r="30" />
+          <path d="M402 60v60" />
+          <path d="M424 60v35a25 25 0 0 0 50 0M474 60v65a25 25 0 0 1-25 25h-13" />
+          <path d="M319 22v98" stroke="#e6a100" />
+          <path d="M319 30v84" stroke="#1d5fc4" stroke-dasharray="2.5 10.5" stroke-linecap="butt" />
+          <circle cx="319" cy="12" r="7" stroke="#6b7c8f" stroke-width="4" />
+        </g>
+
+        <text id="s1" font-size="92" font-weight="700" fill="#1d2733" letter-spacing="-1.8">Walk away.</text>
+        <text id="s2" font-size="92" font-weight="700" fill="#1d2733" letter-spacing="-1.8">It's on belay.</text>
+        <text id="sub" font-size="31" font-weight="500" fill="#3f4f63">Unattended coding agents, with a rope.</text>
+      </svg>
+    </div>
+    <script>
+      (function () {
+        var NS = "http://www.w3.org/2000/svg", P = OB.POSE;
+        function $(id) { return document.getElementById(id); }
+        function add(parent, tag, attrs, text) {
+          var e = document.createElementNS(NS, tag);
+          for (var k in attrs) e.setAttribute(k, attrs[k]);
+          if (text) e.textContent = text;
+          parent.appendChild(e);
+          return e;
+        }
+
+        /* ---- layout, in card pixels. The middle 640 px must read alone: some chat apps crop to it. ---- */
+        var TEXT_X = 344, S = 0.95, PLATE_X = 716, PLATE_Y = 312;
+        $("mark").setAttribute("transform", "translate(44,40.4) scale(0.53)");
+        $("s1").setAttribute("x", TEXT_X); $("s1").setAttribute("y", 104);
+        $("s2").setAttribute("x", TEXT_X); $("s2").setAttribute("y", 198);
+        $("sub").setAttribute("x", TEXT_X + 3); $("sub").setAttribute("y", 248);
+
+        /* the film's plate sits at (2440,248): move the whole scene so it lands at PLATE_X, PLATE_Y */
+        $("scene").setAttribute("transform", "translate(" + (PLATE_X - S * 2440) + "," + (PLATE_Y - S * 248) + ") scale(" + S + ")");
+
+        /* Crimp exactly as the film holds it at the catch: weight on the rope, a wall's width short of PROD */
+        var k = { x: 2226, y: 470, rot: 14, legL: 12, legR: 12 };
+        OB.agent($("crimp")).set(Object.assign({}, P.dangle, P.sheepish, k));
+
+        /* the rope: tied in at the front loop of the harness, straight to an anchor off the card */
+        var q = k.rot * Math.PI / 180, v = 70;
+        var ax = k.x - Math.sin(q) * v, ay = k.y + Math.cos(q) * v - 110;
+        var ux = 1710 - ax, uy = 152 - ay, far = 1.5;
+        var path = OB.ropePath(ax, ay, ax + ux * far, ay + uy * far, 0);
+        $("rope-a").setAttribute("d", path);
+        $("rope-b").setAttribute("d", path);
+        $("biner").setAttribute("transform", "translate(" + ax + "," + ay + ") rotate(" + (Math.atan2(uy, ux) * 180 / Math.PI + 90) + ") translate(0,-14)");
+
+        /* a done ticket and its receipt tag, drawn as the film draws them */
+        function ticket(x, y, sc, id, sha, n) {
+          var g = add($("tickets"), "g", { transform: "translate(" + x + "," + y + ") scale(" + sc + ")" }), W = 320, H = 180;
+          add(g, "rect", { x: 7, y: 9, width: W, height: H, rx: 18, fill: "#dccfb7" });
+          add(g, "rect", { x: 0, y: 0, width: W, height: H, rx: 18, fill: "#23875a" });
+          add(g, "text", { class: "mono", x: 24, y: 52, "font-size": 36, "font-weight": 600, fill: "#ffffff" }, id);
+          add(g, "rect", { x: 24, y: 82, width: 190 - (n % 3) * 26, height: 15, rx: 7, fill: "#7cc7a3" });
+          add(g, "rect", { x: 24, y: 112, width: 120 + (n % 2) * 44, height: 15, rx: 7, fill: "#7cc7a3" });
+          add(g, "path", { d: "M" + (W - 96) + ",96 l26,28 l48,-62", fill: "none", stroke: "#ffffff", "stroke-width": 17, "stroke-linecap": "round", "stroke-linejoin": "round" });
+          var hx = W - 86, hy = H - 8;
+          add(g, "path", { d: "M" + hx + "," + hy + " v16", stroke: "#6b7c8f", "stroke-width": 5 });
+          add(g, "rect", { x: hx - 76, y: hy + 14, width: 152, height: 40, rx: 9, fill: "#f6b62b" });
+          add(g, "circle", { cx: hx - 58, cy: hy + 34, r: 7, fill: "#f8f2e6" });
+          add(g, "text", { class: "mono", x: hx + 12, y: hy + 43, "font-size": 24, "font-weight": 600, fill: "#1d2733", "text-anchor": "middle" }, sha);
+        }
+        ticket(44, 418, 0.8, "L-008", "e3cabd6", 1);
+        ticket(988, 60, 0.8, "L-007", "f9638da", 0);
+        ticket(988, 418, 0.8, "L-006", "1297acc", 2);
+
+        window.__timelines = window.__timelines || {};
+        window.__timelines["main"] = gsap.timeline({ paused: true });
+      })();
+    </script>
+  </body>
+</html>

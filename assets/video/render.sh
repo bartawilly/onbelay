@@ -4,10 +4,12 @@
 #   ../hero.mp4          the whole film, 1920x1080, 30 fps, H.264 yuv420p, silent
 #   ../hero.gif          the loop: the catch, the swing back, the climb, the catch again
 #   ../hero-poster.png   the catch, 1280x720
+#   ../social-card.png   the picture a shared link shows, 1280x640
 #   character-sheet.png  both characters and the palette
 #   style-frame.png      the catch at full size
 #
 # Usage:  bash assets/video/render.sh          (from the repository root, or from anywhere)
+#         bash assets/video/render.sh card     only social-card.png; the film files are left alone
 # Needs:  node with npx, ffmpeg with libx264, gifski, gifsicle. The first run downloads a browser.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -24,6 +26,7 @@ GIF_FPS=15
 GIF_WIDTH=960
 MP4_MAX_BYTES=8000000
 GIF_MAX_BYTES=5000000
+CARD_MAX_BYTES=1000000
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf 'render.sh: %s\n' "$*" >&2; exit 1; }
@@ -44,7 +47,21 @@ ff() { ffmpeg -hide_banner -loglevel error -y "$@"; }
 
 OUT="out"
 rm -rf "$OUT"
-mkdir -p "$OUT/gif" "$OUT/sheet"
+mkdir -p "$OUT/gif" "$OUT/sheet" "$OUT/card"
+
+# The card is a page of its own, like the character sheet: it is staged as a small project so
+# that it finds the rig. It is 1280x640, the size hosts ask for; the middle 640 px reads alone.
+build_card() {
+  say "social-card.png"
+  cp boards/social-card.html "$OUT/card/index.html"
+  cp -R assets "$OUT/card/assets"
+  hf snapshot "$OUT/card" --at 0.5 --no-end -o "$OUT/card-shot" >/dev/null
+  cp "$(ls "$OUT"/card-shot/frame-*.png | head -n 1)" ../social-card.png
+  chmod 644 ../social-card.png
+  [ "$(size_of ../social-card.png)" -le "$CARD_MAX_BYTES" ] || die "social-card.png is over ${CARD_MAX_BYTES} bytes"
+  printf '%10s bytes  %s\n' "$(size_of ../social-card.png)" "../social-card.png"
+}
+if [ "${1:-}" = "card" ]; then build_card; echo "done"; exit 0; fi
 
 say "checking the composition"
 hf lint
@@ -78,6 +95,8 @@ cp boards/character-sheet.html "$OUT/sheet/index.html"
 cp -R assets "$OUT/sheet/assets"
 hf snapshot "$OUT/sheet" --at 0.5 --no-end -o "$OUT/sheet-shot" >/dev/null
 cp "$(ls "$OUT"/sheet-shot/frame-*.png | head -n 1)" character-sheet.png
+
+build_card
 chmod 644 character-sheet.png style-frame.png ../hero.mp4 ../hero.gif ../hero-poster.png
 
 say "results"

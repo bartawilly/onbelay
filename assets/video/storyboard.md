@@ -88,6 +88,7 @@ bundled. `character-sheet.png` shows every pose the film uses.
 | `compositions/end.html` | The end card |
 | `assets/rig.js` | The two character rigs, the poses, the rope |
 | `boards/character-sheet.html` | The page behind `character-sheet.png` |
+| `boards/social-card.html` | The page behind `assets/social-card.png`: the catch, the slogan and the wordmark at 1280x640, laid out so the middle 640 px reads alone |
 | `data/session.json` | The facts of the session, with where each one comes from |
 | `render.sh` | Builds everything |
 
@@ -100,8 +101,11 @@ bash assets/video/render.sh
 It needs node with npx, ffmpeg with libx264, gifski and gifsicle. The renderer is
 HyperFrames, pinned to 0.10.44; its first run downloads a browser, and the pages load
 GSAP 3.15.0 from a public CDN while they render. The script writes `assets/hero.mp4`,
-`assets/hero.gif` and `assets/hero-poster.png`, refreshes the two stills in this folder,
+`assets/hero.gif`, `assets/hero-poster.png` and `assets/social-card.png`, refreshes the two stills in this folder,
 and stops with an error if the MP4 is over 8 MB or the GIF is over 5 MB.
+
+`bash assets/video/render.sh card` rebuilds only `assets/social-card.png` and leaves the
+film files as they are.
 
 The times of the catch and of the loop are written at the top of `render.sh`. They mirror
 `OB.marks` at the end of `compositions/film.html`.
