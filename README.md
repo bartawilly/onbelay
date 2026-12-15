@@ -7,7 +7,7 @@
 
 <h3 align="center">Walk away. It's on belay.</h3>
 
-<p align="center">Your agents keep shipping, park the questions only you can answer, and leave the merge to you.</p>
+<p align="center">Coding agents work your backlog unattended: checks sized to risk, production guarded, every "done" backed by a commit.</p>
 
 <p align="center">
   <a href="https://github.com/bartawilly/onbelay/actions/workflows/check.yml"><img alt="check" src="https://github.com/bartawilly/onbelay/actions/workflows/check.yml/badge.svg"></a>
@@ -51,12 +51,13 @@ Then, inside your project, ask the agent to **run the `setup` skill** (`/onbelay
 
 ## Why
 
-- **Babysitting.** The agent stops to ask and you are not there. Here a question becomes a card, and only the item that depends on it waits.
 - **False "done".** A report that names a commit has to name one that exists, and a claim has to carry the output that backs it.
 - **Production accidents.** In a repository that ran setup, a guard hook refuses the production writes, protected pushes and PR merges it recognises. It is a seatbelt, not a sandbox: see [what it does not follow](docs/guard.md#what-it-does-not-follow).
+- **One process for every change.** The paths a change touches set a minimum [tier](#how-one-change-moves): a copy fix gets a light read, money and migrations get a design review and real-database tests, and CI fails a PR that claims less.
 - **Stale docs.** A code path that is mapped to a doc cannot change in a PR without that doc, or a stated reason.
 - **Review ping-pong.** The review loop has a stop rule, and the reviewer is a fresh context that starts at FAIL.
 - **Context bloat.** The text loaded into every session is capped in bytes, and the kit's own CI fails over the cap.
+- **Babysitting.** The agent stops to ask and you are not there. Here a question becomes a card, only the item that depends on it waits, and the loop keeps going until the work or the caps run out. For a question queue on its own, see [qq](https://github.com/bartawilly/qq).
 
 ## While you are away
 
