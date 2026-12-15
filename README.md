@@ -12,7 +12,7 @@
   <a href="LICENSE"><img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-1d2733"></a>
   <img alt="python 3.8 or newer" src="https://img.shields.io/badge/python-3.8%2B-1d2733">
   <br>
-  <sub>Tested with Claude Code and Codex CLI. Cursor and others are untested: see the <a href="#capability-matrix">matrix</a>.</sub>
+  <sub>Runs unattended on Claude Code · skills install on Codex CLI · Cursor and others untested: see the <a href="#capability-matrix">matrix</a>.</sub>
 </p>
 
 <!-- hero-video:begin -->
