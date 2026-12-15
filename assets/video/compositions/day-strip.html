@@ -1,0 +1,447 @@
+<template>
+  <!-- "A day with onbelay": a chat on the left, the film's wall on the right, so each message has a picture.
+       An illustration: the jobs and the wording are an example. Not mounted by index.html; render.sh strip
+       stages boards/day-strip.html as the root that mounts this file. -->
+  <style>
+    #strip { position: absolute; inset: 0; overflow: hidden; background: #efe6d6; font-family: "Outfit", sans-serif; color: #1d2733; }
+    #d-svg { position: absolute; inset: 0; }
+    #d-svg text { font-family: "Outfit", sans-serif; }
+    #d-card { position: absolute; left: 36px; top: 36px; width: 860px; height: 766px; border-radius: 30px; background: #ffffff; overflow: hidden; box-shadow: 0 14px 34px rgba(29, 39, 51, 0.12); }
+    #d-col { position: absolute; left: 0; top: 0; width: 860px; }
+    .d-msg { position: absolute; left: 0; width: 860px; opacity: 0; }
+    .d-av { position: absolute; top: 0; width: 68px; height: 68px; border-radius: 50%; overflow: hidden; }
+    .d-av svg { display: block; width: 68px; height: 68px; }
+    .d-a .d-av { left: 28px; background: #f4e3b6; }
+    .d-h .d-av { right: 28px; background: #d6e3f8; }
+    .d-bub { position: absolute; top: 0; padding: 20px 28px; border-radius: 28px; font-size: 36px; font-weight: 500; white-space: nowrap; }
+    .d-a .d-bub { left: 110px; background: #f2ecdf; color: #1d2733; border-top-left-radius: 8px; }
+    .d-h .d-bub { right: 110px; background: #1d5fc4; color: #ffffff; border-top-right-radius: 8px; }
+    .d-row { display: flex; align-items: center; gap: 14px; }
+    .d-b { font-weight: 700; }
+    .d-s { font-size: 33px; }
+    .d-hd { font-size: 33px; font-weight: 700; }
+    .d-mono { font-family: "IBM Plex Mono", monospace; font-size: 27px; font-weight: 500; background: #ffffff; border-radius: 8px; padding: 2px 10px; }
+    .d-chip { font-size: 25px; font-weight: 600; border-radius: 10px; padding: 4px 12px; background: #f6b62b; color: #1d2733; }
+    .d-chip.q { background: #dfe5ec; color: #45566a; }
+    .d-tag { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: 8px; background: #f6b62b; }
+    .d-tag i { display: block; width: 11px; height: 11px; border-radius: 50%; background: #fffdf6; }
+    .d-tag b { display: block; width: 46px; height: 7px; border-radius: 4px; background: #c68f12; }
+    .d-from { position: absolute; right: 110px; top: 0; font-size: 24px; font-weight: 500; color: #5b6b7d; white-space: nowrap; }
+    .d-dots { position: absolute; left: 110px; width: 112px; height: 74px; border-radius: 28px; border-top-left-radius: 8px; background: #f2ecdf; opacity: 0; }
+    .d-dots i { position: absolute; top: 30px; width: 14px; height: 14px; border-radius: 50%; background: #6b7c8f; }
+    #d-end { position: absolute; left: 44px; top: 818px; font-size: 54px; line-height: 64px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; opacity: 0; }
+    #d-small { position: absolute; right: 40px; top: 838px; font-size: 25px; line-height: 32px; font-weight: 400; color: #5b6b7d; white-space: nowrap; }
+  </style>
+  <div id="strip" data-composition-id="strip" data-width="1600" data-height="900">
+    <svg id="d-svg" viewBox="0 0 1600 900" data-layout-allow-overflow>
+      <defs>
+        <pattern id="d-holes" width="125" height="125" patternUnits="userSpaceOnUse">
+          <circle cx="62" cy="62" r="7" fill="#e7dcc7" />
+        </pattern>
+        <clipPath id="d-clip"><rect x="0" y="0" width="1060" height="1277" rx="50" /></clipPath>
+      </defs>
+      <!-- the wall, in the film's units: 1 unit is 0.6 px here -->
+      <g id="d-scene" transform="translate(928,36) scale(0.6)" clip-path="url(#d-clip)" data-layout-allow-overlap>
+        <rect x="0" y="0" width="1060" height="1277" fill="#f8f2e6" />
+        <rect x="0" y="0" width="1060" height="1277" fill="url(#d-holes)" />
+        <rect x="0" y="1150" width="1060" height="130" fill="#e0d4bd" />
+        <rect x="0" y="1146" width="1060" height="8" fill="#d3c5a9" />
+        <!-- the box at the top of the rope: this is onbelay -->
+        <rect x="163" y="108" width="24" height="18" rx="5" fill="#6b7c8f" />
+        <rect x="57" y="26" width="236" height="90" rx="18" fill="#1d2733" />
+        <rect x="57" y="90" width="236" height="10" fill="#e6a100" />
+        <text x="159" y="72" font-size="32" font-weight="600" fill="#f7f3ea" text-anchor="middle" data-layout-ignore>onbelay</text>
+        <circle cx="261" cy="60" r="12" fill="#f6b62b" />
+        <g id="d-tickets"></g>
+        <!-- the tray the questions wait in -->
+        <rect x="370" y="1082" width="220" height="68" rx="12" fill="#5b6b7d" />
+        <g id="d-twin"></g>
+        <rect x="360" y="1100" width="240" height="50" rx="12" fill="#45566a" />
+        <text x="480" y="1137" font-size="34" font-weight="600" fill="#f7f3ea" text-anchor="middle" data-layout-ignore>for you</text>
+        <!-- the button only the person presses -->
+        <rect x="646" y="845" width="150" height="130" rx="22" fill="#1d2733" />
+        <g id="d-merge">
+          <path id="d-dome" d="M679,917 a42,32 0 0 1 84,0 Z" fill="#1d5fc4" />
+          <path d="M692,908 a29,21 0 0 1 31,-19" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="6" stroke-linecap="round" />
+        </g>
+        <text x="721" y="958" font-size="34" font-weight="600" fill="#f7f3ea" text-anchor="middle" data-layout-ignore>Merge</text>
+        <g id="d-ticks" stroke="#1d5fc4" stroke-width="8" stroke-linecap="round" fill="none">
+          <path d="M-56,-30 L-78,-52 M0,-52 L0,-84 M56,-30 L78,-52" />
+        </g>
+        <!-- the person, checking in from somewhere else -->
+        <g id="d-phone">
+          <rect x="-88" y="-152" width="176" height="304" rx="30" fill="#1d2733" />
+          <rect x="-74" y="-128" width="148" height="256" rx="14" fill="#f8f2e6" />
+          <rect x="-22" y="-142" width="44" height="8" rx="4" fill="#45566a" />
+          <rect x="-16" y="-96" width="78" height="40" rx="16" fill="#1d5fc4" />
+          <rect x="-2" y="-81" width="50" height="9" rx="4" fill="#ffffff" opacity="0.85" />
+          <g id="d-phone-a">
+            <rect x="-62" y="-36" width="112" height="62" rx="16" fill="#e3dccb" />
+            <rect x="-48" y="-20" width="84" height="9" rx="4" fill="#6b7c8f" />
+            <rect x="-48" y="0" width="56" height="9" rx="4" fill="#6b7c8f" />
+          </g>
+        </g>
+        <path id="d-rope-a" fill="none" stroke="#e6a100" stroke-width="10" stroke-linecap="round" />
+        <path id="d-rope-b" fill="none" stroke="#1d5fc4" stroke-width="10" stroke-dasharray="3 14" />
+        <g id="d-crimp"></g>
+        <g id="d-note"></g>
+        <g id="d-dev"></g>
+      </g>
+    </svg>
+    <div id="d-card"><div id="d-col"></div></div>
+    <div id="d-end">You talk. It works. You merge.</div>
+    <div id="d-small">An illustration, not a recording. The jobs are an example.</div>
+  </div>
+  <script>
+    (function () {
+      var NS = "http://www.w3.org/2000/svg", OB = window.OB, P = OB.POSE;
+      var $ = function (id) { return document.getElementById(id); };
+      var tl = gsap.timeline({ paused: true });
+      function el(parent, tag, attrs, text) {
+        var e = document.createElementNS(NS, tag);
+        for (var k in attrs) e.setAttribute(k, attrs[k]);
+        if (text) e.textContent = text;
+        parent.appendChild(e);
+        return e;
+      }
+      /* something that moves: position, turn, scale and opacity about its own origin */
+      function mover(g, ox, oy, d) {
+        d = Object.assign({ x: 0, y: 0, r: 0, s: 1, sy: 1, o: 1 }, d || {});
+        return OB.state(d, function (v) {
+          g.setAttribute("transform", "translate(" + (v.x + ox) + "," + (v.y + oy) + ") rotate(" + v.r + ") scale(" + v.s + "," + (v.s * v.sy) + ") translate(" + (-ox) + "," + (-oy) + ")");
+          g.setAttribute("opacity", v.o);
+        });
+      }
+      function cut(st, at, vals) { st.to(tl, at, 0.001, vals, "none"); }
+
+      /* =====================  the conversation  ===================== */
+      /* Every row has a fixed height and every line is broken by hand, so the column's
+         layout is arithmetic and does not wait on a font. Only bubble widths follow the text. */
+      var LH = 46, PAD = 20, GAP = 18, VIEW = 738;
+      function T(s, cls) { return { h: LH, html: '<div class="d-row ' + (cls || "") + '" style="height:' + LH + 'px">' + s + "</div>" }; }
+      function S(s) { return { h: 42, html: '<div class="d-row d-s" style="height:42px">' + s + "</div>" }; }
+      function HD(s, col) { return { h: 46, html: '<div class="d-row d-hd" style="height:46px;color:' + col + '">' + s + "</div>" }; }
+      function SP(h) { return { h: h, html: '<div style="height:' + h + 'px"></div>' }; }
+      function J(n, s, chip, q) {
+        return { h: 56, html: '<div class="d-row" style="height:56px">' + n + ". " + s + ' <span class="d-chip ' + (q || "") + '">' + chip + "</span></div>" };
+      }
+      var TAG = '<span class="d-tag"><i></i><b></b></span>';
+      function M(s) { return '<span class="d-mono">' + s + "</span>"; }
+      var MSG = [
+        { who: "h", at: 0, rows: [T("Add password reset and integrate"), T("Stripe checkout. I'm heading out,"), T("an hour at most.")] },
+        { who: "a", at: 3.5, rows: [T("On it. Three jobs:"), J(1, "Password reset", "careful: it's sign-in"), J(2, "Stripe checkout", "careful: it's money"),
+          J(3, "Reset e-mail wording", "quick", "q"), SP(8), T("An hour at most. I won't merge", "d-b"), T("or touch production.", "d-b")] },
+        { who: "a", at: 8.2, rows: [T("Password reset is built and tested."), T("Branch " + M("password-reset"))] },
+        { who: "a", at: 10.5, rows: [T("One for you: should checkout charge"), T("monthly, yearly, or both? I've set"), T("that job aside and moved on.")] },
+        { who: "h", at: 13.2, from: "from your phone", rows: [T("How's it going?")] },
+        { who: "a", at: 14.5, rows: [T("2 done. 1 waiting on your answer."), T("Nothing merged.", "d-b")] },
+        { who: "h", at: 17.2, rows: [T("I'm back. What happened?")] },
+        { who: "a", at: 18.3, rows: [HD("Done (2)", "#23875a"), S("Password reset &middot; tests pass"), S(M("password-reset") + TAG),
+          S("Reset e-mail wording"), S(M("reset-email") + TAG), SP(12),
+          HD("Needs you (1)", "#1d5fc4"), S("Stripe checkout: monthly, yearly,"), S("or both?"), SP(12),
+          HD("Not started (0)", "#5b6b7d"), SP(6), S("Both branches are ready for your review.")] },
+        { who: "h", at: 22.2, rows: [T("Both. Monthly by default.")] },
+        { who: "a", at: 23.3, rows: [T("Thanks. Building checkout now.")] }
+      ];
+      var col = $("d-col"), y = 28, html = "";
+      MSG.forEach(function (m, i) {
+        var h = 2 * PAD, body = "", lead = m.from ? 34 : 0;
+        m.rows.forEach(function (r) { h += r.h; body += r.html; });
+        m.y = y; m.h = h + lead;
+        if (m.who === "a") html += '<div class="d-dots" id="d-dots' + i + '" style="top:' + y + 'px"><i style="left:27px"></i><i style="left:49px"></i><i style="left:71px"></i></div>';
+        html += '<div class="d-msg d-' + m.who + '" id="d-m' + i + '" style="top:' + y + 'px;height:' + m.h + 'px">' +
+          '<div class="d-av" style="top:' + lead + 'px"><svg viewBox="' + (m.who === "a" ? "-118 -258 236 236" : "-86 -574 172 172") + '"><g id="d-av' + i + '"></g></svg></div>' +
+          (m.from ? '<div class="d-from">' + m.from + "</div>" : "") +
+          '<div class="d-bub" style="top:' + lead + 'px">' + body + "</div></div>";
+        y += m.h + GAP;
+      });
+      col.innerHTML = html;
+      MSG.forEach(function (m, i) {
+        if (m.who === "a") OB.agent($("d-av" + i)).set({ aL: 14, aR: 14 });
+        else OB.dev($("d-av" + i)).set({ mood: 0.7 });
+      });
+      var scroll = 0;
+      function scrollTo(v, t) {
+        v = Math.max(0, v);
+        if (v === scroll) return;
+        tl.fromTo(col, { y: -scroll }, { y: -v, duration: 0.3, ease: "power2.out", immediateRender: false }, t);
+        scroll = v;
+      }
+      MSG.forEach(function (m, i) {
+        var box = $("d-m" + i), t = m.at;
+        if (m.who === "a") {
+          var dots = $("d-dots" + i), td = t - 0.6;
+          scrollTo(m.y + 74 - VIEW, td);
+          tl.fromTo(dots, { opacity: 0 }, { opacity: 1, duration: 0.12, ease: "none", immediateRender: false }, td);
+          [0, 1, 2].forEach(function (j) {
+            var dot = dots.children[j];
+            tl.fromTo(dot, { y: 0 }, { y: -9, duration: 0.13, ease: "sine.out", immediateRender: false }, td + 0.1 + j * 0.12);
+            tl.fromTo(dot, { y: -9 }, { y: 0, duration: 0.13, ease: "sine.in", immediateRender: false }, td + 0.23 + j * 0.12);
+          });
+          tl.fromTo(dots, { opacity: 1 }, { opacity: 0, duration: 0.01, ease: "none", immediateRender: false }, t);
+        }
+        scrollTo(m.y + m.h - VIEW, t);
+        /* the first message is on screen from the first frame, so a still of this strip is never an empty card */
+        if (i === 0) { box.style.opacity = 1; return; }
+        tl.fromTo(box, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.25, ease: "power2.out", immediateRender: false }, t);
+      });
+
+      /* =====================  the wall  ===================== */
+      var CX = 175, TX = 320, W = 320, H = 180, TY = { 1: 690, 2: 420, 3: 150 }, FLOOR = 1150;
+      function rowY(n) { return TY[n] + 202; }
+      var JOBS = { 1: ["Password", "reset"], 2: ["Stripe", "checkout"], 3: ["E-mail", "wording"] }, card = {};
+      [1, 2, 3].forEach(function (n) {
+        var x = TX, y0 = TY[n], g = el($("d-tickets"), "g", {}), inner = el(g, "g", {}), c = {};
+        el(inner, "rect", { x: x + 7, y: y0 + 9, width: W, height: H, rx: 18, fill: "#dccfb7" });
+        el(inner, "rect", { x: x, y: y0, width: W, height: H, rx: 18, fill: "#ffffff" });
+        var blank = el(inner, "g", {});
+        el(blank, "rect", { x: x + 24, y: y0 + 46, width: 190, height: 16, rx: 8, fill: "#d5dbe2" });
+        el(blank, "rect", { x: x + 24, y: y0 + 82, width: 130, height: 16, rx: 8, fill: "#d5dbe2" });
+        var dn = el(inner, "rect", { x: x, y: y0, width: W, height: H, rx: 18, fill: "#23875a", opacity: 0 });
+        var ink = el(inner, "g", { opacity: 0 });
+        var t1 = el(ink, "text", { x: x + 24, y: y0 + 58, "font-size": 42, "font-weight": 600, fill: "#1d2733", "data-layout-ignore": "" }, JOBS[n][0]);
+        var t2 = el(ink, "text", { x: x + 24, y: y0 + 104, "font-size": 42, "font-weight": 600, fill: "#1d2733", "data-layout-ignore": "" }, JOBS[n][1]);
+        var bd = el(ink, "circle", { cx: x + 46, cy: y0 + 144, r: 23, fill: "#1d2733" });
+        var bt = el(ink, "text", { x: x + 46, y: y0 + 155, "font-size": 30, "font-weight": 700, fill: "#ffffff", "text-anchor": "middle", "data-layout-ignore": "" }, String(n));
+        c.ink = OB.state({ o: 0 }, function (v) { ink.setAttribute("opacity", v.o); blank.setAttribute("opacity", 1 - v.o); });
+        c.done = OB.state({ o: 0 }, function (v) {
+          var on = v.o > 0.5;
+          dn.setAttribute("opacity", v.o);
+          t1.setAttribute("fill", on ? "#ffffff" : "#1d2733"); t2.setAttribute("fill", on ? "#ffffff" : "#1d2733");
+          bd.setAttribute("fill", on ? "#ffffff" : "#1d2733"); bt.setAttribute("fill", on ? "#23875a" : "#ffffff");
+        });
+        var ck = el(inner, "g", {});
+        el(ck, "path", { d: "M" + (x + W - 96) + "," + (y0 + 100) + " l26,28 l48,-62", fill: "none", stroke: "#ffffff", "stroke-width": 17, "stroke-linecap": "round", "stroke-linejoin": "round" });
+        c.check = mover(ck, x + W - 62, y0 + 104, { s: 0, o: 0 });
+        c.pulse = mover(inner, x + W / 2, y0 + H / 2);
+        /* the tag of the commit that did it: left blank here, because this session is an example */
+        var hx = x + 108, hy = y0 + H - 8, tg = el(g, "g", {});
+        el(tg, "path", { d: "M" + hx + "," + hy + " v16", stroke: "#6b7c8f", "stroke-width": 5 });
+        el(tg, "rect", { x: hx - 76, y: hy + 14, width: 152, height: 40, rx: 9, fill: "#f6b62b" });
+        el(tg, "circle", { cx: hx - 54, cy: hy + 34, r: 8, fill: "#fffdf6" });
+        el(tg, "rect", { x: hx - 34, y: hy + 28, width: 92, height: 12, rx: 6, fill: "#c68f12" });
+        c.tag = mover(tg, hx, hy, { r: -80, o: 0 });
+        if (n < 3) {
+          var cf = el(g, "g", {});
+          el(cf, "rect", { x: x + W - 152, y: y0 - 26, width: 170, height: 52, rx: 12, fill: "#f6b62b" });
+          el(cf, "text", { x: x + W - 67, y: y0 + 12, "font-size": 34, "font-weight": 600, fill: "#1d2733", "text-anchor": "middle", "data-layout-ignore": "" }, "careful");
+          c.careful = mover(cf, x + W - 67, y0, { s: 0, o: 0, r: 16 });
+        }
+        card[n] = c;
+      });
+      function flip(n, t) {
+        var c = card[n];
+        c.done.to(tl, t, 0.07, { o: 1 }, "none");
+        c.pulse.to(tl, t, 0.07, { s: 1.09 }, "power2.out");
+        c.pulse.to(tl, t + 0.07, 0.3, { s: 1 }, "back.out(2.5)");
+        c.check.to(tl, t + 0.03, 0.24, { s: 1, o: 1 }, "back.out(3)");
+        c.tag.to(tl, t + 0.14, 0.08, { o: 1 }, "none");
+        c.tag.to(tl, t + 0.14, 0.7, { r: 0 }, "elastic.out(1,0.4)");
+      }
+
+      /* the question: a blue note Crimp holds up, sticks on the job, and copies to the tray */
+      var NX = TX + W - 74, NY = TY[2] + 112, HOLDX = CX + 150, HOLDY = rowY(2) - 236;
+      function noteArt(parent) {
+        var n = el(parent, "g", {});
+        el(n, "rect", { x: NX - 46, y: NY - 46, width: 92, height: 92, rx: 8, fill: "#1d5fc4" });
+        el(n, "rect", { x: NX - 46, y: NY - 46, width: 92, height: 18, rx: 8, fill: "#174c9c" });
+        el(n, "text", { x: NX, y: NY + 30, "font-size": 60, "font-weight": 700, fill: "#ffffff", "text-anchor": "middle", "data-layout-ignore": "" }, "?");
+        return n;
+      }
+      var note = mover(noteArt($("d-note")), NX, NY, { x: HOLDX - NX, y: HOLDY - NY, s: 0, o: 0, r: -8 });
+      var twin = mover(noteArt($("d-twin")), NX, NY, { s: 0, o: 0, r: 5 });
+
+      /* small props */
+      var dome = mover($("d-merge"), 721, 917);
+      var ticks = mover($("d-ticks"), 0, 0, { x: 721, y: 880, o: 0, s: 0.4 });
+      var phone = mover($("d-phone"), 0, 0, { x: 900, y: 470, s: 0.6, o: 0, r: 10 });
+      var phoneA = mover($("d-phone-a"), -62, 26, { s: 0, o: 0 });
+      var endline = $("d-end");
+
+      /* the cast and the rope */
+      var K, rope, ready = false;
+      function drawRope() {
+        if (!ready) return;
+        var k = K.live, v = -120 * k.sy + 110, q = k.rot * Math.PI / 180;
+        var ax = k.x + k.s * (-Math.sin(q) * v), ay = k.y + k.s * (Math.cos(q) * v - 110);
+        var path = OB.ropePath(ax, ay, CX, 120, rope.live.sag);
+        $("d-rope-a").setAttribute("d", path);
+        $("d-rope-b").setAttribute("d", path);
+      }
+      rope = OB.state({ sag: 34 }, drawRope);
+      K = OB.agent($("d-crimp"), drawRope);
+      var D = OB.dev($("d-dev"));
+      /* the rig's mug is chalk, which vanishes on this wall: here it is navy and sits a little above the fist */
+      (function (mug) {
+        mug.setAttribute("transform", "translate(2,-20) scale(1.12)");
+        mug.querySelector("path").setAttribute("stroke", "#2c3c53");
+        var r = mug.querySelectorAll("rect");
+        r[0].setAttribute("fill", "#2c3c53");
+        r[1].setAttribute("fill", "#45566a");
+      })($("d-dev").querySelector(".armR .mug"));
+      ready = true;
+      function k(at, dur, vals, ease) { K.to(tl, at, dur, vals, ease); }
+      function d(at, dur, vals, ease) { D.to(tl, at, dur, vals, ease); }
+
+      /* moves: the tickets are on Crimp's right, so the right arm does the work */
+      function poke(t) {
+        k(t, 0.1, { aR: 93, lenR: 1.5, x: CX + 44, rot: 7, px: 9, py: 0 }, "power3.in");
+        k(t + 0.1, 0.24, { aR: 105, lenR: 1, x: CX, rot: 0 }, "back.out(1.6)");
+      }
+      function write(t, n) {
+        poke(t);
+        card[n].ink.to(tl, t + 0.1, 0.12, { o: 1 }, "power2.out");
+        card[n].pulse.to(tl, t + 0.1, 0.06, { s: 1.05 }, "power2.out");
+        card[n].pulse.to(tl, t + 0.16, 0.24, { s: 1 }, "back.out(2.5)");
+        if (card[n].careful) card[n].careful.to(tl, t + 0.3, 0.26, { s: 1, o: 1, r: 5 }, "back.out(2.6)");
+      }
+      function stamp(t, n) {
+        k(t, 0.2, { x: CX - 16, rot: -5, px: 9, py: 0, aR: 58, lenR: 0.75 }, "power2.out");
+        k(t + 0.2, 0.1, { x: CX + 58, rot: 9, sx: 1.06, sy: 0.96, aR: 93, lenR: 1.55 }, "power4.in");
+        flip(n, t + 0.3);
+        k(t + 0.3, 0.12, { sx: 1, sy: 1 }, "power2.out");
+        k(t + 0.42, 0.28, { x: CX, rot: 0, px: 0, aR: 105, lenR: 1 }, "back.out(1.6)");
+      }
+      function climb(t, toY) {
+        k(t, 0.14, { aR: 168, lenR: 1.35, legL: 24, legR: -4, rot: -4, py: -9 }, "power2.out");
+        k(t + 0.14, 0.36, { y: toY }, "power2.inOut");
+        k(t + 0.14, 0.18, { aL: 165, lenL: 1.3, aR: 95, lenR: 1, rot: 4, legL: -4, legR: 24 }, "power2.inOut");
+        k(t + 0.32, 0.18, { aL: 105, lenL: 1, aR: 105, rot: 0, legL: 14, legR: 14, py: 0 }, "power2.out");
+      }
+      function slide(t, toY) {
+        k(t, 0.14, { aL: 152, aR: 152, lenL: 1.15, lenR: 1.15, py: 8 }, "power2.out");
+        k(t + 0.1, 0.5, { y: toY }, "power2.inOut");
+        k(t + 0.5, 0.2, { aL: 105, aR: 105, lenL: 1, lenR: 1, py: 0 }, "back.out(1.6)");
+      }
+      function think(t) { k(t, 0.2, { aL: 100, lenL: 1, aR: -38, lenR: 0.62, tilt: -9, px: 7, py: -10, lidU: 0.2 }, "power2.inOut"); }
+      function unthink(t) { k(t, 0.16, { aR: 105, lenR: 1, aL: 105, tilt: 0, px: 8, py: 0, lidU: 0 }, "power2.out"); }
+      function thumb(t, until) {
+        k(t, 0.22, { aL: 150, lenL: 1.1, thumbL: 1, mouth: 1, lidD: 0.3, px: -2, py: 2 }, "back.out(2)");
+        k(until, 0.2, { aL: 105, lenL: 1, thumbL: 0, mouth: 0, lidD: 0 }, "power2.inOut");
+      }
+      function walk(t, toX, steps, dur) {
+        var sd = dur / steps, i, s;
+        d(t, dur, { x: toX }, "none");
+        for (i = 0; i < steps; i++) {
+          s = i % 2 ? -1 : 1;
+          d(t + i * sd, sd, { legL: s * 21, legR: s * 21, aL: -s * 16 }, "sine.inOut");
+          d(t + i * sd, sd / 2, { bob: 11 }, "sine.out");
+          d(t + i * sd + sd / 2, sd / 2, { bob: 0 }, "sine.in");
+        }
+        d(t + dur, 0.16, { legL: 0, legR: 0, aL: 8 }, "power2.out");
+      }
+
+      /* =====================  0.0 - 2.9  you say it once  ===================== */
+      K.set({ x: CX, y: FLOOR, aL: 14, aR: 14, px: 10, py: -3 });
+      D.set({ x: 868, y: FLOOR, mug: 1, steam: 1, aR: 22, lenR: 0.9, ex: -7, ey: 2, mood: 0.3 });
+      d(0.3, 0.2, { head: -6, mood: 0.7 }, "power2.out");
+      k(0.55, 0.12, { sy: 0.93, sx: 1.05 }, "power2.out");
+      k(0.67, 0.2, { sy: 1, sx: 1 }, "back.out(2.5)");
+      d(1.3, 0.3, { head: 0 }, "power2.inOut");
+      d(2.2, 0.2, { aL: 150, lenL: 1.05 }, "power2.out");
+      [0, 1].forEach(function (n) {
+        d(2.4 + n * 0.3, 0.15, { aL: 168 }, "sine.inOut");
+        d(2.55 + n * 0.3, 0.15, { aL: 150 }, "sine.inOut");
+      });
+      d(3.0, 0.2, { aL: 8, lenL: 1, ex: 6 }, "power2.inOut");
+      walk(3.25, 1330, 6, 1.2);
+
+      /* =====================  2.9 - 7.6  it says the plan back  ===================== */
+      think(2.9);
+      unthink(3.3);
+      k(3.5, 0.12, { sy: 0.82, sx: 1.12, aL: 30, aR: 30 }, "power2.out");
+      k(3.62, 0.3, { y: rowY(1), sy: 1, sx: 1, aL: 105, aR: 105, legL: 14, legR: 14 }, "power2.out");
+      rope.to(tl, 3.62, 0.3, { sag: 16 }, "power2.out");
+      write(3.98, 1);
+      climb(4.45, rowY(2));
+      write(4.98, 2);
+      climb(5.45, rowY(3));
+      write(5.98, 3);
+      slide(6.5, rowY(1));
+      poke(7.4);
+
+      /* =====================  7.6 - 13.0  it keeps going, and sets a question aside  ===================== */
+      stamp(7.9, 1);
+      climb(8.9, rowY(2));
+      think(9.5);
+      k(10.2, 0.2, { aR: 150, lenR: 1.25, aL: 105, tilt: 0, px: 6, py: -6, lidU: 0 }, "back.out(2)");
+      note.to(tl, 10.32, 0.2, { s: 1, o: 1 }, "back.out(2.6)");
+      k(10.95, 0.12, { aR: 93, lenR: 1.5, x: CX + 44, rot: 7, px: 9, py: 0 }, "power3.in");
+      note.to(tl, 10.95, 0.2, { x: 0, y: 0, r: 5 }, "power2.in");
+      card[2].pulse.to(tl, 11.15, 0.07, { s: 1.06 }, "power2.out");
+      card[2].pulse.to(tl, 11.22, 0.28, { s: 1 }, "back.out(2.5)");
+      k(11.07, 0.26, { aR: 105, lenR: 1, x: CX, rot: 0, px: 8 }, "back.out(1.6)");
+      (function (t) {
+        var tx = 442 - NX, ty = 1066 - NY, dur = 1.0, w = dur / 4;
+        twin.to(tl, t, 0.05, { s: 1, o: 1 }, "none");
+        twin.to(tl, t + 0.05, dur, { x: tx }, "power1.inOut");
+        twin.to(tl, t + 0.05, dur * 0.3, { y: -110 }, "sine.out");
+        twin.to(tl, t + 0.05 + dur * 0.3, dur * 0.7, { y: ty }, "sine.in");
+        twin.to(tl, t + 0.05, w, { r: 24 }, "sine.inOut");
+        twin.to(tl, t + 0.05 + w, w, { r: -20 }, "sine.inOut");
+        twin.to(tl, t + 0.05 + 2 * w, w, { r: 14 }, "sine.inOut");
+        twin.to(tl, t + 0.05 + 3 * w, w, { r: -7 }, "sine.inOut");
+        twin.to(tl, t + 0.1, dur - 0.05, { s: 0.62 }, "power1.in");
+      })(11.2);
+      climb(12.3, rowY(3));
+
+      /* =====================  13.0 - 16.3  you check in from anywhere  ===================== */
+      phone.to(tl, 13.0, 0.3, { s: 1, o: 1, r: -6 }, "back.out(2)");
+      poke(13.1);
+      poke(13.62);
+      stamp(14.2, 3);
+      phoneA.to(tl, 14.5, 0.2, { s: 1, o: 1 }, "back.out(2.4)");
+      thumb(14.95, 16.15);
+      phone.to(tl, 16.25, 0.22, { s: 0.6, o: 0, r: 10 }, "power2.in");
+
+      /* =====================  16.3 - 22.2  you come back to a summary  ===================== */
+      cut(D, 16.3, { ex: -7, mood: 0.7 });
+      walk(16.3, 868, 6, 1.0);
+      k(16.5, 0.2, { px: 11, py: 5 }, "power2.out");
+      d(17.5, 0.25, { head: -8, ex: -6, ey: -5 }, "power2.out");
+      think(17.7);
+      d(17.8, 0.2, { mood: 1, brow: 7 }, "power2.out");
+      unthink(18.2);
+      thumb(18.4, 22.0);
+      d(19.0, 0.3, { aR: -139, lenR: 0.64, lid: 0.7, head: -3 }, "power2.inOut");
+      d(19.9, 0.3, { aR: 22, lenR: 0.9, lid: 0, head: -6 }, "power2.inOut");
+
+      /* =====================  22.2 - 27.0  you answer, you merge  ===================== */
+      d(22.2, 0.2, { head: 0, ey: 0, brow: 9 }, "power2.out");
+      k(22.3, 0.16, { px: 10, py: 4 }, "power2.out");
+      note.to(tl, 22.5, 0.22, { s: 0, o: 0, r: -30, y: -40 }, "power2.in");
+      twin.to(tl, 22.5, 0.22, { s: 0, o: 0 }, "power2.in");
+      d(22.95, 0.2, { brow: 4 }, "power2.inOut");
+      slide(23.3, rowY(2));
+      d(23.6, 0.24, { aL: 26, lenL: 0.97, head: 4, ex: -6, ey: 5 }, "power2.out");
+      d(23.84, 0.08, { lenL: 1.13 }, "power2.in");
+      dome.to(tl, 23.9, 0.06, { sy: 0.5 }, "power2.out");
+      dome.to(tl, 23.96, 0.3, { sy: 1 }, "back.out(3)");
+      ticks.to(tl, 23.92, 0.16, { o: 1, s: 1 }, "power3.out");
+      ticks.to(tl, 24.1, 0.22, { o: 0, s: 1.25 }, "power2.in");
+      d(24.2, 0.3, { aL: 8, lenL: 1, head: 0, ey: 0, ex: -5, mood: 1 }, "power2.inOut");
+      poke(24.1);
+      tl.fromTo(endline, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.35, ease: "power2.out", immediateRender: false }, 24.4);
+      k(24.6, 0.2, { aL: 150, lenL: 1.15, px: 10, py: 3, mouth: 1 }, "power2.out");
+      [0, 1, 2].forEach(function (n) {
+        k(24.8 + n * 0.3, 0.15, { aL: 168 }, "sine.inOut");
+        k(24.95 + n * 0.3, 0.15, { aL: 150 }, "sine.inOut");
+      });
+      k(25.7, 0.2, { aL: 105, lenL: 1, mouth: 0, px: 8, py: 0 }, "power2.inOut");
+      poke(26.0);
+      poke(26.5);
+
+      /* blinks, on a channel of their own */
+      [1.6, 6.3, 12.0, 20.6, 25.9].forEach(function (b) {
+        K.to(tl, b, 0.06, { blink: 1 }, "power1.in"); K.to(tl, b + 0.06, 0.09, { blink: 0 }, "power1.out");
+      });
+      [1.0, 20.9].forEach(function (b) {
+        D.to(tl, b, 0.06, { blink: 1 }, "power1.in"); D.to(tl, b + 0.06, 0.09, { blink: 0 }, "power1.out");
+      });
+
+      tl.set({}, {}, 27);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["strip"] = tl;
+    })();
+  </script>
+</template>

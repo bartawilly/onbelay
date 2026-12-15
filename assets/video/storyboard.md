@@ -79,6 +79,31 @@ the README says what they say.
 Both characters are drawn in code (`assets/rig.js`); no image, font file or footage is
 bundled. `character-sheet.png` shows every pose the film uses.
 
+## The chat strip (day-strip.mp4, day-strip.gif)
+
+"A day with onbelay": 27 seconds, 1600x900, silent. A chat on the left, the film's wall on
+the right, so each message has a picture. It is an illustration, not a recording, and says
+so on screen: the three jobs and the wording are an example.
+
+| From | To | In the chat | On the wall |
+|---|---|---|---|
+| 0.0 | 2.9 | The person: "Add password reset and integrate Stripe checkout. I'm heading out, an hour at most." | The dev with a mug, Crimp tied in at the foot of the wall, three blank tickets |
+| 2.9 | 7.6 | Crimp says the plan back: three jobs, two marked careful, "I won't merge or touch production." | The dev waves and leaves. Crimp writes the three tickets and clips "careful" on two |
+| 7.6 | 13.0 | "Password reset is built and tested." Then: "One for you: should checkout charge monthly, yearly, or both? I've set that job aside and moved on." | Ticket 1 turns green. Crimp holds up a blue note, sticks it on ticket 2, a copy goes to the tray marked "for you", and Crimp climbs on |
+| 13.0 | 16.3 | From a phone: "How's it going?" "2 done. 1 waiting on your answer. Nothing merged." | A phone where the dev stood. Ticket 3 turns green as the answer lands |
+| 16.3 | 22.2 | "I'm back. What happened?" and a summary: Done (2), Needs you (1), Not started (0) | The dev comes back. Crimp gives a thumbs-up |
+| 22.2 | 27.0 | "Both. Monthly by default." "Thanks. Building checkout now." | The note comes off ticket 2 and Crimp goes back to it. The dev presses Merge. End line: "You talk. It works. You merge." |
+
+What it does not show: a clock, a cost, a measured duration, or a commit id. The amber tags
+under the green tickets and in the summary are drawn blank, because no session produced
+these jobs. The agent never merges; the only time on screen is the limit the person sets.
+
+The first message is on screen from the first frame, so a still of the strip is not an empty
+card. The GIF is the whole strip at 900 px wide and 10 frames a second, written by gifski
+alone (gifsicle makes this one larger).
+
+Build it with `bash assets/video/render.sh strip`. That target leaves the film files alone.
+
 ## Files
 
 | File | What it is |
@@ -88,6 +113,8 @@ bundled. `character-sheet.png` shows every pose the film uses.
 | `compositions/end.html` | The end card |
 | `assets/rig.js` | The two character rigs, the poses, the rope |
 | `boards/character-sheet.html` | The page behind `character-sheet.png` |
+| `compositions/day-strip.html` | The chat strip, "A day with onbelay": every message, the wall beside it and all its timing |
+| `boards/day-strip.html` | The root page that mounts the chat strip |
 | `boards/social-card.html` | The page behind `assets/social-card.png`: the catch, the slogan and the wordmark at 1280x640, laid out so the middle 640 px reads alone |
 | `data/session.json` | The facts of the session, with where each one comes from |
 | `render.sh` | Builds everything |
@@ -104,8 +131,8 @@ GSAP 3.15.0 from a public CDN while they render. The script writes `assets/hero.
 `assets/hero.gif`, `assets/hero-poster.png` and `assets/social-card.png`, refreshes the two stills in this folder,
 and stops with an error if the MP4 is over 8 MB or the GIF is over 5 MB.
 
-`bash assets/video/render.sh card` rebuilds only `assets/social-card.png` and leaves the
-film files as they are.
+`bash assets/video/render.sh card` rebuilds only `assets/social-card.png`, and
+`bash assets/video/render.sh strip` only the chat strip. Both leave the film files as they are.
 
 The times of the catch and of the loop are written at the top of `render.sh`. They mirror
 `OB.marks` at the end of `compositions/film.html`.

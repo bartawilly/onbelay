@@ -5,11 +5,14 @@
 #   ../hero.gif          the loop: the catch, the swing back, the climb, the catch again
 #   ../hero-poster.png   the catch, 1280x720
 #   ../social-card.png   the picture a shared link shows, 1280x640
+#   ../day-strip.mp4     "A day with onbelay", the chat strip, 1600x900, 30 fps, silent
+#   ../day-strip.gif     the same strip as a loop, 900 px wide
 #   character-sheet.png  both characters and the palette
 #   style-frame.png      the catch at full size
 #
 # Usage:  bash assets/video/render.sh          (from the repository root, or from anywhere)
 #         bash assets/video/render.sh card     only social-card.png; the film files are left alone
+#         bash assets/video/render.sh strip    only day-strip.mp4 and day-strip.gif; the film files are left alone
 # Needs:  node with npx, ffmpeg with libx264, gifski, gifsicle. The first run downloads a browser.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -27,6 +30,9 @@ GIF_WIDTH=960
 MP4_MAX_BYTES=8000000
 GIF_MAX_BYTES=5000000
 CARD_MAX_BYTES=1000000
+STRIP_FPS=10
+STRIP_WIDTH=900
+STRIP_GIF_MAX_BYTES=3000000
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf 'render.sh: %s\n' "$*" >&2; exit 1; }
@@ -47,7 +53,7 @@ ff() { ffmpeg -hide_banner -loglevel error -y "$@"; }
 
 OUT="out"
 rm -rf "$OUT"
-mkdir -p "$OUT/gif" "$OUT/sheet" "$OUT/card"
+mkdir -p "$OUT/gif" "$OUT/sheet" "$OUT/card" "$OUT/strip/compositions" "$OUT/strip-gif"
 
 # The card is a page of its own, like the character sheet: it is staged as a small project so
 # that it finds the rig. It is 1280x640, the size hosts ask for; the middle 640 px reads alone.
@@ -61,7 +67,28 @@ build_card() {
   [ "$(size_of ../social-card.png)" -le "$CARD_MAX_BYTES" ] || die "social-card.png is over ${CARD_MAX_BYTES} bytes"
   printf '%10s bytes  %s\n' "$(size_of ../social-card.png)" "../social-card.png"
 }
+
+# The chat strip is a film of its own with its own root page, staged the same way.
+# It never touches hero.mp4.
+build_strip() {
+  say "day-strip.mp4"
+  cp boards/day-strip.html "$OUT/strip/index.html"
+  cp compositions/day-strip.html "$OUT/strip/compositions/day-strip.html"
+  cp -R assets "$OUT/strip/assets"
+  hf render "$OUT/strip" --fps 30 --crf 12 --output "$OUT/strip-master.mp4" --quiet
+  ff -i "$OUT/strip-master.mp4" -an -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+    -movflags +faststart ../day-strip.mp4
+  say "day-strip.gif"
+  ff -i "$OUT/strip-master.mp4" -vf "fps=${STRIP_FPS},scale=${STRIP_WIDTH}:-1:flags=lanczos" "$OUT/strip-gif/f%04d.png"
+  # gifski alone: it already loops forever, and gifsicle -O3 makes this one larger, not smaller.
+  gifski --quiet --fps "$STRIP_FPS" --width "$STRIP_WIDTH" --quality 75 -o ../day-strip.gif "$OUT"/strip-gif/f*.png
+  chmod 644 ../day-strip.mp4 ../day-strip.gif
+  for f in ../day-strip.mp4 ../day-strip.gif; do printf '%10s bytes  %s\n' "$(size_of "$f")" "$f"; done
+  [ "$(size_of ../day-strip.mp4)" -le "$MP4_MAX_BYTES" ] || die "day-strip.mp4 is over ${MP4_MAX_BYTES} bytes"
+  [ "$(size_of ../day-strip.gif)" -le "$STRIP_GIF_MAX_BYTES" ] || die "day-strip.gif is over ${STRIP_GIF_MAX_BYTES} bytes"
+}
 if [ "${1:-}" = "card" ]; then build_card; echo "done"; exit 0; fi
+if [ "${1:-}" = "strip" ]; then build_strip; echo "done"; exit 0; fi
 
 say "checking the composition"
 hf lint
@@ -97,6 +124,7 @@ hf snapshot "$OUT/sheet" --at 0.5 --no-end -o "$OUT/sheet-shot" >/dev/null
 cp "$(ls "$OUT"/sheet-shot/frame-*.png | head -n 1)" character-sheet.png
 
 build_card
+build_strip
 chmod 644 character-sheet.png style-frame.png ../hero.mp4 ../hero.gif ../hero-poster.png
 
 say "results"
