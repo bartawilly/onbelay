@@ -712,12 +712,22 @@ def branch_query(text, current):
     return None
 
 
+MAX_VALUE = 4096
+
+
 def word_parts(word, overlay, current=None):
-    """[(text, known)] for each part of a word: literal text, or what an expansion resolves to."""
-    out = []
+    """[(text, known)] for each part of a word: literal text, or what an expansion resolves to.
+
+    A word longer than MAX_VALUE once resolved is unknown from that point, so values that grow
+    on every assignment (a=$a$a) cost no more than the cap."""
+    out, total = [], 0
     for part in word.parts:
+        if total > MAX_VALUE:
+            out.append(("", False))
+            continue
         if not isinstance(part, Exp):
             out.append((part, True))
+            total += len(part)
             continue
         value = branch_query(part, current)
         if value is None:
@@ -726,7 +736,11 @@ def word_parts(word, overlay, current=None):
                 value = var_value(ref.group(1) or ref.group(2), overlay)
                 if value is not None and ("$" in value or "`" in value):
                     value = branch_query(value, current)
+        if value is not None and total + len(value) > MAX_VALUE:
+            value, total = None, MAX_VALUE + 1
         out.append((value, True) if value is not None else ("", False))
+        if value is not None:
+            total += len(value)
     return out
 
 
@@ -798,22 +812,32 @@ def expand(text, overlay, ssh_host, depth):
                 rest = [w.value for w in words[3:]] if len(words) > 2 and words[2].value == "in" else []
                 scope.set(words[1].value, " ".join(rest) or UNKNOWN_VALUE)
             continue
-        if words[0].literal and (
-                head in ("source", ".", "eval") or
-                (head == "set" and any(re.match(r"^-[A-Za-z]*a", w.value) or w.value == "allexport"
-                                       for w in words[1:])) or
-                (head in ("export", "declare", "typeset") and
-                 any(w.subs or (not w.literal and not assignment(w)) for w in words[1:]))):
+        lead_words = list(words)
+        while lead_words and lead_words[0].literal and lead_words[0].value in KEYWORDS_DROP:
+            lead_words.pop(0)  # if/then/do/else/{ ...: the command behind them still runs here
+        lead = lead_words[0].value if lead_words and lead_words[0].literal else ""
+        if lead and (
+                lead in ("source", ".", "eval") or
+                (lead == "set" and any(re.match(r"^-[A-Za-z]*a", w.value) or w.value == "allexport"
+                                       for w in lead_words[1:])) or
+                (lead in ("export", "declare", "typeset") and
+                 any(w.subs or (not w.literal and not assignment(w)) for w in lead_words[1:]))):
             scope.taint()
-        if head in ("export", "readonly", "declare", "typeset", "local") and words[0].literal:
-            export = head == "export" or any(w.value.startswith("-") and "x" in w.value for w in words[1:])
-            for w in words[1:]:
+        if lead in ("export", "readonly", "declare", "typeset", "local"):
+            export = lead == "export" or any(w.value.startswith("-") and "x" in w.value for w in lead_words[1:])
+            for w in lead_words[1:]:
                 pair = assignment(w)
                 if pair:
                     scope.set(pair[0], assigned_value(w, scope.view()), export)
                 elif export and VARNAME.fullmatch(w.value):
                     found = scope.entry(w.value, scope.version)
-                    scope.set(w.value, found[0] if found else os.environ.get(w.value), True)
+                    if found:
+                        value = found[0]
+                    elif scope.view().tainted():
+                        value = UNKNOWN_VALUE  # the load may have set it
+                    else:
+                        value = os.environ.get(w.value)
+                    scope.set(w.value, value, True)
             continue
         if head == "unset" and words[0].literal:
             for w in words[1:]:

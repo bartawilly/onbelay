@@ -214,6 +214,18 @@ deny	source .env && git push origin "$BRANCH"
 deny	DATABASE_URL="$LANE_DB" npm run migrate
 deny	python3 - <<EOF{NL}import subprocess{NL}subprocess.run(["gh", "pr", "merge", "5"]){NL}EOF
 deny	python3 -c 'import subprocess; subprocess.run(["glab","mr","merge","5"])'
+deny	if [ -f f ]; then source f; fi; psql "$DATABASE_URL" -c "delete from t"
+deny	while false; do . ./f; done; psql "$DATABASE_URL" -c "delete from t"
+deny	until true; do source f; done; psql "$DATABASE_URL" -c "delete from t"
+deny	case x in x) source f;; esac; psql "$DATABASE_URL" -c "delete from t"
+deny	{ source f; }; psql "$DATABASE_URL" -c "delete from t"
+deny	( source f ); psql "$DATABASE_URL" -c "delete from t"
+deny	source f; export DATABASE_URL; psql "$DATABASE_URL" -c "delete from t"
+deny	a=xxxxxxxx; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; a=$a$a; psql "$a" -c "delete from t"
+# Deliberate (docs/guard.md): after a line loads an environment file, a database write needs an explicit
+# local target (-h localhost) or the load on its own line. These two may be local and are still refused.
+deny	source venv/bin/activate && psql mydb -c "delete from t"
+deny	source .env.local && psql "$DATABASE_URL" -c "delete from t"
 ask	gh$u pr merge 5
 ask	source .env && psql "$DATABASE_URL" -c "select 1"
 ask	gh pr$u merge 5

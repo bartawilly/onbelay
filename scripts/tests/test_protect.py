@@ -11,6 +11,8 @@ def load_rows(name):
         lines = fh.read().splitlines()
     rows = []
     for num, line in enumerate(lines[1:], 2):
+        if line.startswith("#"):
+            continue  # a note on the rows that follow
         expect, command = line.split("\t", 1)
         rows.append((num, expect, fill(command).replace("{NL}", "\n")))
     return rows
@@ -42,8 +44,8 @@ class Base(TempCase):
 class Rows(Base):
     def test_row_counts(self):
         # the first 42 block rows and 40 allow rows are DESIGN s5; the rest are bypass classes
-        self.assertEqual(len(BLOCK), 222)
-        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 205)
+        self.assertEqual(len(BLOCK), 232)
+        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 215)
         self.assertEqual(sum(1 for r in BLOCK if r[1] == "ask"), 17)
         self.assertEqual(len(ALLOW), 123)
 
@@ -392,6 +394,16 @@ class EnvResolution(Base):
         self.expect('psql "$DATABASE_URL" -c "delete from t"', 0, DATABASE_URL=fill("{LU}"))
         self.expect("source .env && git push origin $B", 1, B="feat/x")
 
+    def test_a_load_behind_shell_keywords_counts(self):
+        write = 'psql "$DATABASE_URL" -c "delete from t"'
+        for head in ("if [ -f f ]; then source f; fi", "while false; do . ./f; done",
+                     "until true; do source f; done", "case x in x) source f;; esac",
+                     "{ source f; }", "( source f )", "source f; export DATABASE_URL"):
+            with self.subTest(head=head):
+                self.expect(head + "; " + write, 1, DATABASE_URL=fill("{LU}"))
+        self.expect("export DATABASE_URL; " + write, 0, DATABASE_URL=fill("{LU}"))
+        self.expect("if true; then echo hi; fi; " + write, 0, DATABASE_URL=fill("{LU}"))
+
     def test_prefix_value_resolves_like_any_word(self):
         self.expect('DATABASE_URL="$LANE_DB" npm run migrate', 0, LANE_DB=fill("{LU}"))
         self.expect('DATABASE_URL="$LANE_DB" npm run migrate', 1, LANE_DB=fill("{PU}"))
@@ -449,6 +461,9 @@ class Limits(Base):
             "x=;" * 11000 + "psql;" * 999,
             "".join("export E%d=1;" % n for n in range(2500)) + "psql;" * 990,
             "".join("export PG_X%d=1;" % n for n in range(255)) + "psql;" * 990,
+            # values that double on every assignment: capped at 4 KiB, then unknown
+            "a=xxxxxxxx;" + "a=$a$a;" * 24 + 'psql "$a" -c "delete from t"',
+            "a=xxxxxxxx;" + "a=$a$a$a$a$a$a$a$a;" * 3000 + 'psql "$a" -c "delete from t"',
         ]
         for command in commands:
             with self.subTest(command=command[:40]):
