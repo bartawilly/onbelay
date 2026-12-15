@@ -53,8 +53,8 @@ class Base(TempCase):
 class Rows(Base):
     def test_row_counts(self):
         # the first 42 block rows and 40 allow rows are DESIGN s5; the rest are bypass classes
-        self.assertEqual(len(BLOCK), 373)
-        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 326)
+        self.assertEqual(len(BLOCK), 382)
+        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 335)
         self.assertEqual(sum(1 for r in BLOCK if r[1] == "ask"), 47)
         self.assertEqual(len(ALLOW), 208)
 
@@ -151,7 +151,8 @@ class Hook(Base):
     def test_file_tools_on_guard_files_and_env_files(self):
         for tool, path in (("Edit", "onbelay.config.json"), ("Write", ".onbelay/bin/protect.py"),
                            ("MultiEdit", "scripts/packs/stripe.json"), ("Write", "hooks/claude/hooks.json"),
-                           ("Edit", ".claude/settings.json"), ("Write", ".git/hooks/pre-push")):
+                           ("Edit", ".claude/settings.json"), ("Write", ".git/hooks/pre-push"),
+                           ("Write", ".git/onbelay-hooks/pre-push"), ("Edit", ".git/onbelay-hooks/pre-commit")):
             with self.subTest(tool=tool, path=path):
                 self.assertEqual(self.file_tool(tool, path), "ask")
         self.assertEqual(self.file_tool("Edit", "onbelay.config.json", env=dict(self.env, ONBELAY_AWAY="1")), "deny")
@@ -562,6 +563,21 @@ class ProjectFiles(Base):
                 self.expect(cmd, 0)
         self.expect("npx knex migrate:latest --env production", 1)
         self.expect("npx prisma migrate deploy", 1)
+        # "local" never outranks a production signal on the same line or in the environment
+        for cmd in ("ssh prod-db 'cd app && python manage.py migrate'", "ssh unknown-host 'python manage.py migrate'",
+                    "docker --context prod compose exec web python manage.py migrate",
+                    "NODE_ENV=production npx knex migrate:latest", "RACK_ENV=live rails db:setup",
+                    "FLASK_ENV=production alembic upgrade head", "ENVIRONMENT=prod flyway migrate",
+                    "DJANGO_SETTINGS_MODULE=app.settings.prod python manage.py migrate",
+                    "python manage.py migrate --settings=app.settings.production", "rails db:setup -e production"):
+            with self.subTest(cmd=cmd):
+                self.expect(cmd, 1)
+        self.expect("npx knex migrate:latest", 1, NODE_ENV="production")
+        for cmd in ("ssh localhost 'python manage.py migrate'",
+                    "docker --context desktop-linux compose exec web python manage.py migrate",
+                    "NODE_ENV=development npx knex migrate:latest"):
+            with self.subTest(cmd=cmd):
+                self.expect(cmd, 0)
         write(os.path.join(self.proj, "onbelay.config.json"),
               json.dumps(dict(NODE_CONFIG, guard={"config_file_databases": "maybe"})))
         proc = self.check("ls")

@@ -2284,7 +2284,7 @@ def named_env(value):
     if value == UNKNOWN_VALUE or "$" in value or "`" in value:
         return "unknown"
     low = value.lower()
-    if low in ("production", "prod"):
+    if low in ("production", "prod", "live"):
         return "production"
     if low in ("staging", "stage"):
         return "staging"
@@ -2325,6 +2325,36 @@ def no_db_call(cmd):
         return True
     table = NO_DB.get(cmd.argv0, set())
     return verbs[0] in table or " ".join(verbs[:2]) in table
+
+
+ENV_MARKERS = ("NODE_ENV", "RAILS_ENV", "RACK_ENV", "APP_ENV", "FLASK_ENV", "ENVIRONMENT", "STAGE")
+PROD_SETTINGS = re.compile(r"(?i)\.(production|prod)$")
+
+
+def prod_signal(cmd, config):
+    """True when the line or the environment says the command runs against production: a remote host that is
+    not provably local (ssh, docker --context/-H), an environment marker, or a production flag."""
+    where = cmd.ssh_host
+    if where:
+        if where.startswith("docker:"):
+            if remote_env(where, config) not in ("local", "test"):
+                return True
+        elif classify_host(where.split("@")[-1], config, None) not in ("local", "test"):
+            return True
+    for name in ENV_MARKERS:
+        value = env_value(cmd, name, True)
+        if value and named_env(value) == "production":
+            return True
+    settings = env_value(cmd, "DJANGO_SETTINGS_MODULE", True) or ""
+    if PROD_SETTINGS.search(settings):
+        return True
+    _, flags, assigns = cli_args(cmd)
+    for flag in ("--env", "-e", "--environment"):
+        if flag in flags and flags[flag][1] and named_env(flags[flag][0]) == "production":
+            return True
+    if "--settings" in flags and flags["--settings"][1] and PROD_SETTINGS.search(flags["--settings"][0] or ""):
+        return True
+    return any(named_env(assigns[k][0]) == "production" for k in ENV_MARKERS if k in assigns and assigns[k][1])
 
 
 def config_file_env(config):
@@ -2902,7 +2932,8 @@ def judge_cmd(cmd, packs, config, state, raw):
             if found:
                 env, cls = found
                 if env == "config-file":
-                    env = config_file_env(config)
+                    # a production signal outranks a local declaration of config-file databases
+                    env = "production" if prod_signal(cmd, config) else config_file_env(config)
                 if env == "config-file":
                     out.append(("ask", pack.name, "config-file", cls))
                 else:
@@ -3193,6 +3224,7 @@ def hook_path(path):
     """Files that wire the guard in: hook settings and git hooks."""
     norm = path.replace("\\", "/")
     return os.path.basename(norm) == "hooks.json" or "/.git/hooks/" in "/" + norm or \
+        "/onbelay-hooks/" in "/" + norm or \
         norm.endswith((".claude/settings.json", ".claude/settings.local.json"))
 
 

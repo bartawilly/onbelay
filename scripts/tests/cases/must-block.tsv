@@ -302,6 +302,15 @@ ask	rails db:reset
 ask	rails db:setup
 ask	python manage.py migrate
 ask	docker compose exec web python manage.py migrate
+deny	ssh prod-db 'cd app && python manage.py migrate'
+deny	ssh unknown-host 'python manage.py flush --noinput'
+deny	docker --context prod compose exec web python manage.py migrate
+deny	NODE_ENV=production npx knex migrate:latest
+deny	APP_ENV=prod alembic upgrade head
+deny	STAGE=live npx sequelize-cli db:migrate
+deny	DJANGO_SETTINGS_MODULE=app.settings.production python manage.py migrate
+deny	python manage.py migrate --settings=app.settings.production
+deny	rails db:setup -e production
 deny	goose -dir db/migrations postgres {PU} up
 deny	goose -dir db/migrations -table goose_db_version postgres {PU} up
 deny	goose -dir db/migrations postgres {PU} some-new-verb
