@@ -3,14 +3,16 @@
 
 Usage:
   keep-going.py arm [--max-continues N] [--max-minutes M]   write .onbelay/away.json
-  keep-going.py disarm                                       delete it
-  keep-going.py brief                                        print the away brief
+  keep-going.py disarm                                       delete it (and write the summary)
+  keep-going.py brief                                        print the summary
   keep-going.py --hook                                       Stop hook (JSON on stdin)
 
 While armed, a stop is refused (and the next ledger item named) as long as a ready item exists
 and the caps hold. Otherwise the loop ends: AWAY-BRIEF.md is written, away.json is deleted and
 the stop goes through. Caps: max continues, max minutes, an optional spend command, and two
-refusals in a row with no change to the ledger or the open cards. Any error lets the stop go.
+refusals in a row with no change to the ledger or the open cards. Suggested items (found work
+nobody asked for) are not ready work and are left out of that change check. Any error lets the
+stop go. What a person may read is in plain words; ids stay in parentheses.
 """
 import argparse
 import hashlib
@@ -22,6 +24,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _lib  # noqa: E402
 
+SUGGESTED = "suggested"
 DONE_STATUSES = {"completed", "complete", "done", "failed", "killed", "stopped", "cancelled", "canceled"}
 
 
@@ -35,38 +38,115 @@ def brief_path(state):
 
 def fingerprint(state):
     names = sorted(os.path.basename(p) for p, _ in _lib.list_cards(state, "open"))
-    digest = _lib.file_sha256([_lib.ledger_path(state)])
+    text, _, _ = _lib.load_ledger(state)
+    kept = [line for line in text.split("\n") if not line.startswith("- [%s] " % SUGGESTED)]
+    digest = hashlib.sha256("\n".join(kept).encode("utf-8")).hexdigest()
     return hashlib.sha256((digest + "\n" + "\n".join(names)).encode("utf-8")).hexdigest()
 
 
-def build_brief(state, reason):
+def span(minutes):
+    """Whole minutes as a person says them: 1 minute, 2 hours, 1 hour 30 minutes."""
+    minutes = int(minutes)
+    if minutes < 1:
+        return "less than a minute"
+    hours, mins = divmod(minutes, 60)
+    parts = []
+    if hours:
+        parts.append("%d hour%s" % (hours, "" if hours == 1 else "s"))
+    if mins:
+        parts.append("%d minute%s" % (mins, "" if mins == 1 else "s"))
+    return " ".join(parts)
+
+
+def steps(count):
+    return "%d step%s" % (count, "" if count == 1 else "s")
+
+
+def minutes_since(away):
+    return (_lib.now_utc() - _lib.parse_utc(away["armed_at"])).total_seconds() / 60.0
+
+
+def card_summary(path, meta):
+    try:
+        _, body = _lib.parse_frontmatter(_lib.read_text(path))
+    except Exception:
+        body = ""
+    for line in body.splitlines():
+        if line.startswith("# "):
+            return line[2:].strip()
+    return "%s question" % (meta.get("kind") or "a")
+
+
+def done_line(item):
+    where = ["branch %s" % item["branch"]] if item["branch"] else []
+    where.append("commit %s" % item["receipt"][:7])
+    ids = [item["id"]]
+    tail = ""
+    if item["state"] == "held":
+        tail = ", built on my best guess, waiting on your answer before it merges"
+        ids.append(item["card"])
+    return "- %s: %s%s (%s)" % (item["title"], ", ".join(where), tail, ", ".join(ids))
+
+
+def holds_up(item, meta):
+    if not item:
+        return "nothing on the list"
+    what = "%s (%s)" % (item["title"], item["id"])
+    default = meta.get("default") or "none"
+    if default == "none":
+        return what
+    if item["receipt"]:
+        return "merging %s, built on my best guess (option %s)" % (what, default)
+    return "merging %s; I go ahead on my best guess (option %s)" % (what, default)
+
+
+def unstarted_line(item, by_id):
+    if item["state"] == "blocked":
+        why, ids = "waiting on your answer", [item["id"], item["card"]]
+    elif item["state"] == "held":
+        why, ids = "not reached; I will build it on my best guess, waiting on your answer", [item["id"], item["card"]]
+    else:
+        waits = [by_id[d]["title"] for d in item["deps"] if d in by_id and not by_id[d]["receipt"]]
+        why = "waits for %s" % ", ".join(waits) if waits else "not reached"
+        ids = [item["id"]]
+    return "- %s: %s (%s)" % (item["title"], why, ", ".join(i for i in ids if i))
+
+
+def build_brief(state, ending):
     _, items, _ = _lib.load_ledger(state)
+    by_id = dict((i["id"], i) for i in items)
     cards = _lib.list_cards(state, "open")
     done = [i for i in items if i["receipt"]]
-    merge = [i for i in done if i["state"] == "done"]
-    unstarted = [i for i in items if not i["receipt"]]
-    lines = ["# Away brief", "", "Stopped: %s." % reason, "", "## Done", ""]
-    lines += ["- %s %s: receipt %s" % (i["id"], i["title"], i["receipt"]) for i in done] or ["- nothing"]
-    lines += ["", "## Answer these", ""]
-    lines += ["- %s (%s, blocks %s, default %s): %s" % (
-        m.get("id"), m.get("kind"), m.get("blocks"), m.get("default"), os.path.relpath(p, os.path.dirname(state)))
-        for p, m in cards] or ["- nothing"]
-    lines += ["", "## Merge these", ""]
-    lines += ["- %s on %s (receipt %s)" % (i["id"], i["branch"] or "its branch", i["receipt"][:12])
-              for i in merge] or ["- nothing"]
-    held = [i for i in done if i["state"] == "held"]
-    lines += ["- %s waits on card %s before merging" % (i["id"], i["card"]) for i in held]
+    found = [i for i in items if not i["receipt"] and i["state"] == SUGGESTED]
+    unstarted = [i for i in items if not i["receipt"] and i["state"] != SUGGESTED]
+    lines = ["# While you were away", "", "## Done", ""]
+    lines += [done_line(i) for i in done] or ["Nothing."]
+    lines += ["", "## Needs you", ""]
+    lines += ["- %s (%s). Holds up: %s." % (card_summary(p, m), m.get("id"),
+                                           holds_up(by_id.get(m.get("blocks")), m))
+              for p, m in cards] or ["Nothing."]
+    lines += ["", "## Found, not started", ""]
+    if found:
+        lines += ['Say "do <title>" to start one.']
+        lines += ["- %s (%s)" % (i["title"], i["id"]) for i in found]
+    else:
+        lines += ["Nothing."]
     lines += ["", "## Not started", ""]
-    lines += ["- %s [%s] %s" % (i["id"], i["state"], i["title"]) for i in unstarted] or ["- nothing"]
+    lines += [unstarted_line(i, by_id) for i in unstarted] or ["Nothing."]
+    lines += ["", ending]
     return "\n".join(lines) + "\n"
 
 
-def end(state, reason):
-    _lib.write_text(brief_path(state), build_brief(state, reason))
+def stopped(away, reason):
+    return "Stopped after %s: %s." % (span(minutes_since(away)), reason)
+
+
+def end(state, away, reason):
+    _lib.write_text(brief_path(state), build_brief(state, stopped(away, reason)))
     if os.path.exists(away_path(state)):
         os.remove(away_path(state))
-    _lib.emit_json({"systemMessage": "%s away loop ended: %s. Read %s." % (
-        _lib.KIT, reason, os.path.join(_lib.STATE_DIRNAME, "AWAY-BRIEF.md"))})
+    _lib.emit_json({"systemMessage": "%s: stopped working alone after %s: %s. The summary is in %s." % (
+        _lib.KIT, span(minutes_since(away)), reason, os.path.join(_lib.STATE_DIRNAME, "AWAY-BRIEF.md"))})
     return 0
 
 
@@ -86,9 +166,9 @@ def spend_reached(root, away):
                              universal_newlines=True, timeout=5).stdout.strip()
         spent = float(out.split()[0])
     except Exception:
-        return "spend unreadable from spend_cmd"
+        return "I could not read the spending (spend_cmd)"
     if spent >= float(cap):
-        return "spend %s reached the cap of %s" % (spent, cap)
+        return "spending reached %s, the limit is %s" % (spent, cap)
     return None
 
 
@@ -101,6 +181,18 @@ def running_tasks(tasks):
         elif task:
             return True
     return False
+
+
+def found_work_rule(root):
+    try:
+        build = _lib.load_config(root)["away"].get("build_found_work") is True
+    except Exception:
+        build = False
+    if build:
+        return ("Work you find on the way goes on the list (ledger.py add TITLE --tier T --suggested); "
+                "this project builds found work too.")
+    return ("Work you find on the way goes on the list as a suggestion and is not built "
+            "(ledger.py add TITLE --tier T --suggested).")
 
 
 def hook(data):
@@ -128,32 +220,34 @@ def hook(data):
     nxt = _lib.next_item(items)
     fp = fingerprint(state)
     # 5. caps
-    minutes = (_lib.now_utc() - _lib.parse_utc(away["armed_at"])).total_seconds() / 60.0
+    minutes = minutes_since(away)
     if nxt is None:
-        return end(state, "no ready item left")
+        return end(state, away, "nothing left I can build without you")
     if away.get("continues", 0) >= away["max_continues"]:
-        return end(state, "reached %d continues" % away["max_continues"])
+        return end(state, away, "reached the limit of %s" % steps(away["max_continues"]))
     if minutes >= away["max_minutes"]:
-        return end(state, "reached %d minutes" % away["max_minutes"])
+        return end(state, away, "reached the limit of %s" % span(away["max_minutes"]))
     spent = spend_reached(root, away)
     if spent:
-        return end(state, spent)
+        return end(state, away, spent)
     # 6. stall: refused before and nothing changed since
     if data.get("stop_hook_active") and fp == away.get("last_fp"):
         away["strikes"] = away.get("strikes", 0) + 1
     else:
         away["strikes"] = 0
     if away["strikes"] >= 2:
-        return end(state, "stalled: two refusals with no change to the ledger or the cards")
+        return end(state, away, "I was no longer getting anywhere (two stops in a row with "
+                                "nothing new on the list or in the questions)")
     # 7. refuse the stop
     away["continues"] = away.get("continues", 0) + 1
     away["last_fp"] = fp
     _lib.write_json(path, away)
-    reason = ("%s away mode: keep going. Next item: %s [%s] %s. Build it to READY with a receipt "
-              "(ledger.py set %s --receipt SHA). Park any business, money, scope or permission "
-              "question as a card (ledger.py card new) and move on; do not wait for an answer. "
-              "Continue %d of %d.") % (_lib.KIT, nxt["id"], nxt["tier"], nxt["title"], nxt["id"],
-                                       away["continues"], away["max_continues"])
+    reason = ("%s: still working alone (step %d of %d). Next job: %s (%s, %s). Build it and record "
+              "its commit (ledger.py set %s --receipt SHA). A business, money, scope or permission "
+              "decision is the person's: write it down as a question (ledger.py card new) and move "
+              "on; do not wait for an answer. %s") % (
+        _lib.KIT, away["continues"], away["max_continues"], nxt["title"], nxt["id"], nxt["tier"], nxt["id"],
+        found_work_rule(root))
     _lib.emit_json({"decision": "block", "reason": reason})
     return 0
 
@@ -173,8 +267,49 @@ def cmd_arm(args, root, config):
     }
     os.makedirs(state, exist_ok=True)
     _lib.write_json(away_path(state), away)
-    print("armed: %s (max %d continues, %d minutes)" % (
-        os.path.relpath(away_path(state), root), away["max_continues"], away["max_minutes"]))
+    print("Working alone for up to %s or %s, whichever comes first. Say 'I'm back' or 'stop' any time."
+          % (span(away["max_minutes"]), steps(away["max_continues"])))
+    return 0
+
+
+def cmd_disarm(state):
+    path = away_path(state)
+    if not os.path.isfile(path):
+        print("Not working alone; nothing to stop.")
+        return 0
+    try:
+        away = _lib.read_json(path)
+        _lib.write_text(brief_path(state), build_brief(
+            state, stopped(away, "you said you were back or asked me to stop")))
+        said = "Stopped working alone after %s. The summary is in %s." % (
+            span(minutes_since(away)), os.path.join(_lib.STATE_DIRNAME, "AWAY-BRIEF.md"))
+    except Exception:  # a broken state file must never keep the loop on
+        said = "Stopped working alone."
+    os.remove(path)
+    print(said)
+    return 0
+
+
+def last_ending(state):
+    """The 'Stopped after ...' line of the summary a finished run left, if any."""
+    try:
+        lines = _lib.read_text(brief_path(state)).rstrip("\n").splitlines()
+    except (OSError, ValueError):
+        return None
+    return lines[-1] if lines and lines[-1].startswith("Stopped after ") else None
+
+
+def cmd_brief(state):
+    path = away_path(state)
+    ending = last_ending(state) or "Not working alone right now."
+    if os.path.isfile(path):
+        try:
+            away = _lib.read_json(path)
+            ending = "Still working alone: %s so far, step %d of %d." % (
+                span(minutes_since(away)), away.get("continues", 0), away["max_continues"])
+        except Exception:
+            ending = "Working alone (its state file is unreadable)."
+    sys.stdout.write(build_brief(state, ending))
     return 0
 
 
@@ -206,13 +341,9 @@ def main(argv):
     if args.cmd == "arm":
         return cmd_arm(args, root, config)
     if args.cmd == "disarm":
-        if os.path.exists(away_path(state)):
-            os.remove(away_path(state))
-        print("disarmed")
-        return 0
+        return cmd_disarm(state)
     if args.cmd == "brief":
-        sys.stdout.write(build_brief(state, "brief requested"))
-        return 0
+        return cmd_brief(state)
     parser.print_usage(sys.stderr)
     return 2
 

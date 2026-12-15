@@ -44,7 +44,8 @@ DEFAULTS = {
         "hosts": {"local": [], "staging": [], "production": []},
         "mcp_env": {},
     },
-    "away": {"max_continues": 25, "max_minutes": 480, "spend_cmd": None, "max_spend": None},
+    "away": {"max_continues": 25, "max_minutes": 120, "spend_cmd": None, "max_spend": None,
+             "build_found_work": False},
 }
 
 

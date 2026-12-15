@@ -128,7 +128,8 @@
         "max_continues": {"type": "integer", "minimum": 1},
         "max_minutes": {"type": "integer", "minimum": 1},
         "spend_cmd": {"type": ["string", "null"]},
-        "max_spend": {"type": ["number", "null"], "minimum": 0}
+        "max_spend": {"type": ["number", "null"], "minimum": 0},
+        "build_found_work": {"type": "boolean"}
       }
     }
   }

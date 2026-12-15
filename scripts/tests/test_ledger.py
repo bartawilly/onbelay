@@ -139,6 +139,122 @@ class Ledger(TempCase):
         for needle in ("unknown dep L-009", "does not resolve", "without an open card", "not a ledger line"):
             self.assertIn(needle, proc.stdout)
 
+    # suggested: work the agent found itself; it waits for a yes
+
+    def set_config(self, cfg):
+        write(os.path.join(self.proj, "onbelay.config.json"), json.dumps(cfg))
+
+    def test_add_suggested_is_stored_and_never_next(self):
+        proc = self.ledger("add", "Fix token expiry", "--tier", "DEEP", "--suggested")
+        self.assertExit(proc, 0)
+        self.assertEqual(proc.stdout.strip(), "L-004")
+        with open(self.ledger_file) as fh:
+            self.assertIn("- [suggested] L-004 Fix token expiry | tier:DEEP | deps:- | branch:- | card:- | receipt:-\n",
+                          fh.read())
+        self.assertEqual(self.ledger("next").stdout.split("\t")[0], "L-001")
+        sha = self.head()
+        for ident in ("L-001", "L-002", "L-003"):
+            self.assertExit(self.ledger("set", ident, "--receipt", sha), 0)
+        proc = self.ledger("next")
+        self.assertExit(proc, 3)
+        self.assertEqual(proc.stdout, "")
+
+    def test_add_state_flag(self):
+        self.assertExit(self.ledger("add", "Found one", "--tier", "UI", "--state", "suggested"), 0)
+        self.assertExit(self.ledger("add", "Asked one", "--tier", "UI", "--state", "ready"), 0)
+        rows = self.rows()
+        self.assertEqual(rows["L-004"]["state"], "suggested")
+        self.assertEqual(rows["L-005"]["state"], "ready")
+        for bad in ("blocked", "held", "done", "weird"):
+            self.assertExit(self.ledger("add", "x", "--tier", "UI", "--state", bad), 2)
+        self.assertExit(self.ledger("add", "x", "--tier", "UI", "--state", "ready", "--suggested"), 2)
+        self.assertNotIn("L-006", self.rows())
+
+    def test_set_ready_promotes_a_suggestion(self):
+        self.ledger("add", "Found one", "--tier", "LIGHT", "--suggested")
+        sha = self.head()
+        for ident in ("L-001", "L-002", "L-003"):
+            self.ledger("set", ident, "--receipt", sha)
+        self.assertExit(self.ledger("next"), 3)
+        self.assertExit(self.ledger("set", "L-004", "--state", "ready"), 0)
+        self.assertEqual(self.ledger("next").stdout, "L-004\tLIGHT\tFound one\n")
+
+    def test_a_suggestion_cannot_be_built_or_carded_before_a_yes(self):
+        self.ledger("add", "Found one", "--tier", "LIGHT", "--suggested")
+        proc = self.ledger("set", "L-004", "--receipt", self.head())
+        self.assertExit(proc, 1)
+        self.assertIn("--state ready", proc.stdout)
+        self.assertEqual(self.rows()["L-004"]["receipt"], None)
+        for args in (("--state", "done", "--receipt", self.head()), ("--state", "ready", "--receipt", self.head()),
+                     ("--state", "held"), ("--state", "blocked"), ("--state", "done")):
+            proc = self.ledger("set", "L-004", *args)
+            self.assertExit(proc, 1)
+            self.assertIn("--state ready", proc.stdout)
+            self.assertEqual((self.rows()["L-004"]["state"], self.rows()["L-004"]["receipt"]), ("suggested", None))
+        self.assertExit(self.ledger("set", "L-004", "--branch", "lane/found"), 0)
+        for default in ("A", "none"):
+            proc = self.ledger("card", "new", "--blocks", "L-004", "--kind", "scope", "--default", default)
+            self.assertExit(proc, 2)
+            self.assertIn("--state ready", proc.stderr)
+        self.assertEqual(self.rows()["L-004"]["state"], "suggested")
+        self.assertFalse(os.path.isdir(os.path.join(self.proj, ".onbelay", "questions", "open"))
+                         and os.listdir(os.path.join(self.proj, ".onbelay", "questions", "open")))
+
+    def test_list_puts_suggestions_under_their_own_heading(self):
+        plain = self.ledger("list")
+        self.assertExit(plain, 0)
+        self.assertEqual(plain.stdout, "".join(line + "\n" for line in LEDGER.splitlines()[1:]))
+        self.ledger("add", "Found one", "--tier", "LIGHT", "--suggested")
+        self.ledger("add", "Asked later", "--tier", "UI")
+        out = self.ledger("list").stdout.splitlines()
+        heading = [i for i, line in enumerate(out) if line.startswith("Found, not started")]
+        self.assertEqual(len(heading), 1, out)
+        cut = heading[0]
+        self.assertTrue(any("L-005" in line for line in out[:cut]))
+        self.assertTrue(all("[suggested]" not in line for line in out[:cut]))
+        self.assertEqual([line for line in out[cut + 1:] if line.startswith("- [")],
+                         ["- [suggested] L-004 Found one | tier:LIGHT | deps:- | branch:- | card:- | receipt:-"])
+        self.assertEqual(self.rows()["L-004"]["state"], "suggested")
+
+    def test_empty_list_says_so(self):
+        os.remove(self.ledger_file)
+        proc = self.ledger("list")
+        self.assertExit(proc, 0)
+        self.assertEqual(len(proc.stdout.strip().splitlines()), 1)
+        self.assertEqual(self.ledger("list", "--json").stdout.strip(), "[]")
+
+    def test_check_accepts_suggested_but_not_built(self):
+        self.ledger("add", "Found one", "--tier", "LIGHT", "--suggested")
+        self.assertExit(self.ledger("check"), 0)
+        with open(self.ledger_file, "a") as fh:
+            fh.write("- [suggested] L-005 Built anyway | tier:UI | deps:- | branch:- | card:- | receipt:%s\n"
+                     % self.head())
+        proc = self.ledger("check")
+        self.assertExit(proc, 1)
+        self.assertIn("L-005: suggested", proc.stdout)
+
+    def test_build_found_work_true_stores_ready(self):
+        self.set_config({"version": 1, "away": {"build_found_work": True}})
+        self.assertExit(self.ledger("add", "Found one", "--tier", "LIGHT", "--suggested"), 0)
+        self.assertEqual(self.rows()["L-004"]["state"], "ready")
+
+    def test_build_found_work_false_or_unset_keeps_suggested(self):
+        self.set_config({"version": 1, "away": {"build_found_work": False}})
+        self.ledger("add", "One", "--tier", "LIGHT", "--suggested")
+        self.set_config({"version": 1})
+        self.ledger("add", "Two", "--tier", "LIGHT", "--suggested")
+        rows = self.rows()
+        self.assertEqual((rows["L-004"]["state"], rows["L-005"]["state"]), ("suggested", "suggested"))
+
+    def test_a_broken_config_never_means_build_everything(self):
+        for text in ("{", json.dumps({"version": 1, "away": {"build_found_work": "yes"}})):
+            write(os.path.join(self.proj, "onbelay.config.json"), text)
+            proc = self.ledger("add", "Found", "--tier", "LIGHT", "--suggested")
+            self.assertExit(proc, 0)
+            self.assertIn("suggested", proc.stderr)
+        states = set(r["state"] for i, r in self.rows().items() if i in ("L-004", "L-005"))
+        self.assertEqual(states, {"suggested"})
+
     def test_state_is_shared_from_a_lane_worktree(self):
         lane = os.path.join(self.tmp, "lane-a")
         git(self.proj, "worktree", "add", "-q", "-b", "lane/a", lane, env=self.env)
