@@ -48,7 +48,9 @@ Then, inside your project, ask the agent to **run the `setup` skill** (`/onbelay
 ## Watch one unattended session (38 s)
 
 <!-- session-video:begin -->
-<p align="center"><img src="assets/hero-poster.png" alt="One real unattended session on the demo app: the ledger works through its items, two questions are parked as cards, and the session ends with a brief." width="900"></p>
+
+https://github.com/user-attachments/assets/cfac4c94-3ad7-445c-9d31-1d3ad9eea6d9
+
 <!-- session-video:end -->
 
 Its figures come from one real session on the demo app: [the receipt](docs/receipts/2026-12-15-away-session.md). The moment where a production write is stopped is an illustration of a tested rule; it did not happen in that session.
