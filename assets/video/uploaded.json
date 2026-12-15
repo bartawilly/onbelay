@@ -1,0 +1,5 @@
+{
+  "note": "The README plays this GitHub upload, not assets/hero.mp4. After a re-render: upload the new hero.mp4 to a GitHub comment box, paste its user-attachments URL into README.md (hero-video block) and here, and update sha256. scripts/tests/test_hero_video.py fails until both match.",
+  "url": "https://github.com/user-attachments/assets/cfac4c94-3ad7-445c-9d31-1d3ad9eea6d9",
+  "sha256": "294bfeec8389bca3e3540d69823d24047af2837e6acd21805279fe86ffa5bf50"
+}

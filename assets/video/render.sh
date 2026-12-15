@@ -90,3 +90,4 @@ done
 [ "$(size_of ../hero.mp4)" -le "$MP4_MAX_BYTES" ] || die "hero.mp4 is over ${MP4_MAX_BYTES} bytes"
 [ "$(size_of ../hero.gif)" -le "$GIF_MAX_BYTES" ] || die "hero.gif is over ${GIF_MAX_BYTES} bytes"
 echo "done"
+echo "Next: hero.mp4 changed, so upload it to a GitHub comment box and update the README hero-video block and assets/video/uploaded.json (scripts/tests/test_hero_video.py checks both)."
