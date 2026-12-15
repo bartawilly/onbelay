@@ -2,8 +2,8 @@ import json
 import os
 import unittest
 
-from _support import write
-from _diffcase import DiffCase
+from _support import git, write
+from _diffcase import DEMO_CONFIG, DiffCase
 
 
 class Tier(DiffCase):
@@ -61,6 +61,49 @@ class Tier(DiffCase):
         event = write(os.path.join(self.tmp, "e.json"), json.dumps({"pull_request": {"body": None}}))
         self.assertExit(self.gate("tier.py", "check", "--base", "main", "--event", event), 0)
         self.assertExit(self.gate("tier.py", "check", "--base", "main", "--event", event, "--strict"), 1)
+
+    # The rules come from the base ref, so a change cannot loosen the gate that judges it.
+    def test_base_floor_holds_when_the_change_empties_it(self):
+        weak = dict(DEMO_CONFIG, tiers={"default": "LIGHT", "floor": []})
+        write(os.path.join(self.proj, "onbelay.config.json"), json.dumps(weak))
+        self.change("migrations/002.sql")
+        self.assertEqual(self.floor(), "DEEP")
+        proc = self.check("Tier: LIGHT\n")
+        self.assertExit(proc, 1)
+        self.assertIn("migrations/002.sql", proc.stdout)
+
+    def test_files_from_reads_the_tree_config(self):
+        weak = dict(DEMO_CONFIG, tiers={"floor": []})
+        write(os.path.join(self.proj, "onbelay.config.json"), json.dumps(weak))
+        listing = write(os.path.join(self.tmp, "files.txt"), "migrations/002.sql\n")
+        proc = self.gate("tier.py", "floor", "--files-from", listing)
+        self.assertExit(proc, 0)
+        self.assertEqual(proc.stdout.strip(), "STANDARD")
+
+    def test_base_without_config_uses_defaults_not_the_tree(self):
+        proj = self.repo(name="bare")
+        git(proj, "checkout", "-q", "-b", "feat/z", env=self.env)
+        write(os.path.join(proj, "onbelay.config.json"), json.dumps({"version": 1, "tiers": {"default": "LIGHT"}}))
+        write(os.path.join(proj, "app.py"), "x\n")
+        self.commit(proj)
+        body = self.body("Tier: LIGHT\n")
+        proc = self.script("tier.py", "check", "--base", "main", "--body-file", body, cwd=proj)
+        self.assertExit(proc, 1)
+        self.assertIn("floor STANDARD", proc.stdout)
+
+    def test_invalid_base_config_is_a_usage_error(self):
+        proj = self.repo(name="broken", config={"version": 1, "tiers": {"default": "HUGE"}})
+        git(proj, "checkout", "-q", "-b", "feat/z", env=self.env)
+        write(os.path.join(proj, "onbelay.config.json"), json.dumps({"version": 1}))
+        write(os.path.join(proj, "app.py"), "x\n")
+        self.commit(proj)
+        proc = self.script("tier.py", "floor", "--base", "main", cwd=proj)
+        self.assertExit(proc, 2)
+        self.assertIn("main:", proc.stderr)
+
+    def test_unknown_base_is_a_usage_error(self):
+        self.change("app.py")
+        self.assertExit(self.gate("tier.py", "floor", "--base", "no-such-ref"), 2)
 
     def test_model(self):
         proc = self.gate("tier.py", "model", "DEEP")

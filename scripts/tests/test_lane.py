@@ -79,6 +79,54 @@ class Lane(TempCase):
         self.assertTrue(os.path.exists(self.lane_path))
         self.assertIn("one", self.registry()["lanes"])
 
+    def test_cleanup_runs_as_argv_without_a_shell(self):
+        self.lane("new", "one", "--item", "L-001")
+        marker = os.path.join(self.tmp, "with space")
+        self.assertExit(self.lane("reg", "one", "--cleanup", "touch '%s'" % marker), 0)
+        self.assertExit(self.lane("clean", "one"), 0)
+        self.assertTrue(os.path.exists(marker))
+
+    def test_reg_refuses_shell_syntax(self):
+        self.lane("new", "one", "--item", "L-001")
+        a, b = os.path.join(self.tmp, "a"), os.path.join(self.tmp, "b")
+        for cmd in ("touch %s && touch %s" % (a, b), "touch %s; touch %s" % (a, b), "touch %s | cat" % a,
+                    "touch %s > %s" % (a, b), "touch $HOME/a", "touch `echo a`", "(touch %s)" % a, "touch %s &" % a):
+            proc = self.lane("reg", "one", "--cleanup", cmd)
+            self.assertExit(proc, 2)
+            self.assertIn("one command", proc.stderr)
+        self.assertEqual(self.registry()["lanes"]["one"]["resources"], [])
+
+    def test_reg_refuses_what_the_guard_denies(self):
+        self.lane("new", "one", "--item", "L-001")
+        for cmd in ("git push origin main", "kill -9 -1"):
+            proc = self.lane("reg", "one", "--cleanup", cmd)
+            self.assertExit(proc, 2)
+            self.assertIn("protect", proc.stderr)
+        self.assertEqual(self.registry()["lanes"]["one"]["resources"], [])
+
+    def test_a_broken_config_refuses_every_cleanup(self):
+        self.lane("new", "one", "--item", "L-001")
+        write(os.path.join(self.proj, "onbelay.config.json"), '{"version": 1, "nope": true}')
+        proc = self.lane("reg", "one", "--cleanup", "touch %s" % os.path.join(self.tmp, "a"))
+        self.assertExit(proc, 2)
+        self.assertIn("guard error", proc.stderr)
+
+    def test_clean_judges_the_stored_string_again(self):
+        # registry.json is local state any process can write, so clean never trusts it.
+        self.lane("new", "one", "--item", "L-001")
+        a, b = os.path.join(self.tmp, "a"), os.path.join(self.tmp, "b")
+        reg = self.registry()
+        reg["lanes"]["one"]["resources"] = [{"pid": None, "cleanup": "touch %s; touch %s" % (a, b)},
+                                            {"pid": None, "cleanup": "git push origin main"}]
+        with open(os.path.join(self.state, "lanes", "registry.json"), "w") as fh:
+            json.dump(reg, fh)
+        proc = self.lane("clean", "one")
+        self.assertExit(proc, 1)
+        self.assertIn("refused", proc.stdout)
+        self.assertFalse(os.path.exists(a))
+        self.assertFalse(os.path.exists(b))
+        self.assertIn("one", self.registry()["lanes"])
+
     def test_works_from_inside_the_lane(self):
         self.lane("new", "one", "--item", "L-001")
         self.assertIn("one", self.lane("list", cwd=self.lane_path).stdout)

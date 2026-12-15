@@ -7,10 +7,15 @@ Usage:
 
 apply   writes onbelay.config.json (only if absent), the managed block in AGENTS.md, an import
         block in CLAUDE.md, and .onbelay/ (bin/, hooks/, memory/INDEX.md, ledger.md, .gitignore).
-        --git-hooks points core.hooksPath at .onbelay/hooks; --ci adds the gates workflow.
-        Running it again changes nothing unless the kit changed.
-remove  undoes what apply recorded in .onbelay/installed.json. It keeps the config and the state
-        (ledger, cards, memory) so nothing you wrote is lost.
+        --git-hooks points core.hooksPath at .onbelay/hooks. Hooks that ran before (in .git/hooks
+        or a local or global core.hooksPath) are chained: ours call the old pre-commit and
+        pre-push first and fail when they fail. If another kind of hook would stop running,
+        --git-hooks refuses and changes nothing. --ci adds the gates workflow.
+        A CLAUDE.md that is the same file as AGENTS.md (a link) gets the block once.
+        CRLF files stay CRLF. Running it again changes nothing unless the kit changed.
+remove  undoes what apply recorded in .onbelay/installed.json, restoring edited files and git
+        config byte for byte. It keeps the config and the state (ledger, cards, memory) so
+        nothing you wrote is lost.
 
 The kit is found from ONBELAY_KIT, then an ancestor of this file holding kit.json, then
 CLAUDE_PLUGIN_ROOT. Exit codes: 0 done, 1 refused, 2 usage.
@@ -32,15 +37,33 @@ GITIGNORE = "# onbelay local state: kept out of git\n" + "".join(x + "\n" for x 
 INDEX = "# Memory index\n\n## Always\n\n## On demand\n"
 LEDGER = "# Ledger\n"
 
+HOOKS_DIR = ".onbelay/hooks"
+SHIPPED_HOOKS = ("pre-commit", "pre-push")
+# Per-clone hook state lives in the clone's own git config, never in the tracked installed.json.
+SECTION = "onbelay"
+PREV_KEY = SECTION + ".previousHooksPath"
+LOCAL_KEY = SECTION + ".previousLocalHooksPath"
+ON_KEY = SECTION + ".hooksInstalled"
+
 PRE_COMMIT = """#!/bin/sh
 # onbelay pre-commit. Managed by the setup skill; local edits are overwritten.
+# The hook that ran here before setup runs first (git config onbelay.previousHooksPath).
+prev=$(git config --get onbelay.previousHooksPath)
+if [ -n "$prev" ] && [ -x "$prev/pre-commit" ]; then
+  "$prev/pre-commit" "$@" || exit 1
+fi
 python3 .onbelay/bin/memory-lint.py || exit 1
 python3 .onbelay/bin/validate.py config || exit 1
 """
 
 PRE_PUSH = """#!/bin/sh
 # onbelay pre-push. Managed by the setup skill; local edits are overwritten.
+# The hook that ran here before setup runs first (git config onbelay.previousHooksPath).
 refs=$(cat)
+prev=$(git config --get onbelay.previousHooksPath)
+if [ -n "$prev" ] && [ -x "$prev/pre-push" ]; then
+  printf '%s\\n' "$refs" | "$prev/pre-push" "$@" || exit 1
+fi
 printf '%s\\n' "$refs" | python3 .onbelay/bin/protect.py pre-push || exit 1
 base=$(python3 -c 'import json; print(json.load(open("onbelay.config.json")).get("base_branch", "main"))' 2>/dev/null || echo main)
 if git rev-parse -q --verify "$base" >/dev/null; then
@@ -88,8 +111,16 @@ def find_root(arg):
 # ---------- small file helpers ----------
 
 def read(path):
-    with open(path, encoding="utf-8") as fh:
+    """Text exactly as stored: CRLF stays CRLF (newline="" turns translation off)."""
+    with open(path, encoding="utf-8", newline="") as fh:
         return fh.read()
+
+
+def same_file(a, b):
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
 
 
 def digest(path):
@@ -160,37 +191,55 @@ def detect(root):
 # ---------- managed blocks ----------
 
 def strip_markers(text):
-    text = text.strip("\n")
+    text = text.replace("\r\n", "\n").strip("\n")
     if text.startswith(BEGIN) and text.endswith(END):
         text = text[len(BEGIN):-len(END)].strip("\n")
     return text
 
 
-def block(body):
-    return "%s\n%s\n%s\n" % (BEGIN, body.strip("\n"), END)
+def eol_of(text):
+    return "\r\n" if "\r\n" in text else "\n"
+
+
+def block(body, eol="\n"):
+    text = "%s\n%s\n%s\n" % (BEGIN, body.replace("\r\n", "\n").strip("\n"), END)
+    return text.replace("\n", eol)
+
+
+def block_span(text):
+    """(start, end) of the managed block with the line break after it, or None."""
+    i = text.find(BEGIN)
+    j = text.find(END, i) if i != -1 else -1
+    if i == -1 or j == -1:
+        return None
+    k = j + len(END)
+    if text.startswith("\r\n", k):
+        k += 2
+    elif text.startswith("\n", k):
+        k += 1
+    return i, k
 
 
 def put_block(tree, rel, body, record):
-    """Insert or replace the managed block. Records whether the file was created or needed a newline."""
+    """Insert or replace the managed block in the file's own line endings. Records whether the
+    file was created or needed a final line break, so remove can put it back byte for byte."""
     p = tree.path(rel)
-    new = block(body)
     if not os.path.exists(p):
         record.setdefault("created", [])
         if rel not in record["created"]:
             record["created"].append(rel)
-        tree.write(rel, new)
+        tree.write(rel, block(body))
         return
     text = read(p)
-    i, j = text.find(BEGIN), text.find(END)
-    if i != -1 and j != -1:
-        k = j + len(END)
-        if text[k:k + 1] == "\n":
-            k += 1
-        tree.write(rel, text[:i] + new + text[k:])
+    eol = eol_of(text)
+    new = block(body, eol)
+    span = block_span(text)
+    if span:
+        tree.write(rel, text[:span[0]] + new + text[span[1]:])
         return
-    added = not text.endswith("\n") and text != ""
+    added = text != "" and not text.endswith("\n")
     record.setdefault("newline_added", {})[rel] = added
-    sep = "" if text == "" else ("\n\n" if added else "\n")
+    sep = "" if text == "" else (eol + eol if added else eol)
     tree.write(rel, text + sep + new)
 
 
@@ -199,21 +248,20 @@ def drop_block(tree, rel, record):
     if not os.path.exists(p):
         return
     text = read(p)
-    i, j = text.find(BEGIN), text.find(END)
-    if i == -1 or j == -1:
+    span = block_span(text)
+    if not span:
         return
-    k = j + len(END)
-    if text[k:k + 1] == "\n":
-        k += 1
-    head, tail = text[:i], text[k:]
+    eol = eol_of(text)
+    head, tail = text[:span[0]], text[span[1]:]
     if rel in record.get("created", []) and not (head + tail).strip():
-        os.remove(p)
+        # Through a link, delete the file apply created, never the link itself.
+        os.remove(os.path.realpath(p))
         tree.changes.append("deleted " + rel)
         return
-    if not tail and head.endswith("\n"):
-        head = head[:-1]  # the blank line apply put before the block
-        if record.get("newline_added", {}).get(rel) and head.endswith("\n"):
-            head = head[:-1]
+    if not tail and head.endswith(eol):
+        head = head[:-len(eol)]  # the blank line apply put before the block
+        if record.get("newline_added", {}).get(rel) and head.endswith(eol):
+            head = head[:-len(eol)]
     tree.write(rel, head + tail)
 
 
@@ -226,6 +274,74 @@ def git(root, *args):
 def in_git_repo(root):
     p = git(root, "rev-parse", "--is-inside-work-tree")
     return p.returncode == 0 and p.stdout.strip() == "true"
+
+
+def git_value(root, *args):
+    return git(root, *args).stdout.strip()
+
+
+def previous_hooks(root):
+    """Where git looks for hooks before setup: (value to chain to or "", folder, hook names).
+    A configured core.hooksPath (local or global) is always chained, so hooks added there
+    later still run; the default folder only when it holds a live hook."""
+    configured = git_value(root, "config", "--type=path", "--get", "core.hooksPath")
+    if configured:
+        folder = configured if os.path.isabs(configured) else os.path.join(root, configured)
+    else:
+        folder = git_value(root, "rev-parse", "--git-path", "hooks")
+        folder = os.path.abspath(folder if os.path.isabs(folder) else os.path.join(root, folder))
+    names = []
+    if os.path.isdir(folder):
+        for name in sorted(os.listdir(folder)):
+            path = os.path.join(folder, name)
+            if not name.endswith(".sample") and os.path.isfile(path) and os.access(path, os.X_OK):
+                names.append(name)
+    chain = configured or (folder if names else "")
+    return chain, folder, names
+
+
+def enable_hooks(root, tree, notes):
+    """Point core.hooksPath at ours, chaining what ran before; 0 done, 1 refused."""
+    local = git_value(root, "config", "--local", "--get", "core.hooksPath")
+    if local == HOOKS_DIR:
+        if git_value(root, "config", "--local", "--get", ON_KEY) != "true":
+            notes.append("core.hooksPath already points at %s; left it as it is" % HOOKS_DIR)
+        return 0
+    chain, folder, names = previous_hooks(root)
+    others = [n for n in names if n not in SHIPPED_HOOKS]
+    if others:
+        notes.append("--git-hooks refused: %s holds %s, which would stop running if core.hooksPath "
+                     "moved, so core.hooksPath was left as it is. Call .onbelay/hooks/pre-commit and "
+                     "pre-push from your own hooks instead" % (folder, ", ".join(others)))
+        return 1
+    if chain:
+        git(root, "config", "--local", PREV_KEY, chain)
+        notes.append("existing hooks in %s run first from ours (git config %s)" % (chain, PREV_KEY))
+    if local:
+        git(root, "config", "--local", LOCAL_KEY, local)
+    git(root, "config", "--local", ON_KEY, "true")
+    git(root, "config", "--local", "core.hooksPath", HOOKS_DIR)
+    tree.changes.append("set git core.hooksPath=%s" % HOOKS_DIR)
+    return 0
+
+
+def disable_hooks(root, tree, record):
+    """Undo enable_hooks from this clone's git config, restoring the previous local value."""
+    if not in_git_repo(root):
+        return
+    installed = git_value(root, "config", "--local", "--get", ON_KEY) == "true"
+    if not installed and not record.get("hooks_path"):
+        return
+    if git_value(root, "config", "--local", "--get", "core.hooksPath") == HOOKS_DIR:
+        prev = git_value(root, "config", "--local", "--get", LOCAL_KEY) if installed else ""
+        if prev:
+            git(root, "config", "--local", "core.hooksPath", prev)
+            tree.changes.append("restored git core.hooksPath=%s" % prev)
+        else:
+            git(root, "config", "--local", "--unset", "core.hooksPath")
+            tree.changes.append("unset git core.hooksPath")
+    if installed:
+        git(root, "config", "--local", "--remove-section", SECTION)
 
 
 # ---------- commands ----------
@@ -274,7 +390,10 @@ def cmd_apply(root, git_hooks, ci):
 
     template = os.path.join(kit, "templates", "agents-block.md")
     put_block(tree, "AGENTS.md", strip_markers(read(template)), record)
-    put_block(tree, "CLAUDE.md", "@AGENTS.md", record)
+    if same_file(tree.path("AGENTS.md"), tree.path("CLAUDE.md")):
+        notes.append("CLAUDE.md and AGENTS.md are one file; the block went in once")
+    else:
+        put_block(tree, "CLAUDE.md", "@AGENTS.md", record)
 
     copy_bin(tree, kit)
     tree.write(os.path.join(".onbelay", "hooks", "pre-commit"), PRE_COMMIT, 0o755)
@@ -289,15 +408,7 @@ def cmd_apply(root, git_hooks, ci):
             notes.append("--git-hooks: not a git repository; hooks were written but not enabled")
             rc = 1
         else:
-            current = git(root, "config", "--local", "--get", "core.hooksPath").stdout.strip()
-            if current in ("", ".onbelay/hooks"):
-                if current == "":
-                    git(root, "config", "--local", "core.hooksPath", ".onbelay/hooks")
-                    tree.changes.append("set git core.hooksPath=.onbelay/hooks")
-                record["hooks_path"] = True
-            else:
-                notes.append("core.hooksPath is %s; left it alone. Call .onbelay/hooks/pre-commit and "
-                             "pre-push from your own hooks to chain them" % current)
+            rc = enable_hooks(root, tree, notes)
     if ci:
         gates = os.path.join(kit, "ci", "gates.yml")
         wf = tree.path(WORKFLOW)
@@ -332,10 +443,7 @@ def cmd_remove(root):
         if os.path.isdir(d):
             shutil.rmtree(d)
             tree.changes.append("deleted .onbelay/%s/" % sub)
-    if record.get("hooks_path") and in_git_repo(root):
-        if git(root, "config", "--local", "--get", "core.hooksPath").stdout.strip() == ".onbelay/hooks":
-            git(root, "config", "--local", "--unset", "core.hooksPath")
-            tree.changes.append("unset git core.hooksPath")
+    disable_hooks(root, tree, record)
     for rel, sha in sorted(record.get("workflow", {}).items()):
         p = tree.path(rel)
         if os.path.exists(p):

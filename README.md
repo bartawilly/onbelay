@@ -55,7 +55,7 @@ Its figures come from one real session on the demo app: [the receipt](docs/recei
 
 - **Babysitting.** The agent stops to ask and you are not there. Here a question becomes a card, and only the item that depends on it waits.
 - **False "done".** A report that names a commit has to name one that exists, and a claim has to carry the output that backs it.
-- **Production accidents.** A guard hook refuses the production writes, protected pushes and PR merges it recognises.
+- **Production accidents.** In a repository that ran setup, a guard hook refuses the production writes, protected pushes and PR merges it recognises. It is a seatbelt, not a sandbox: see [what it does not follow](docs/guard.md#what-it-does-not-follow).
 - **Stale docs.** A code path that is mapped to a doc cannot change in a PR without that doc, or a stated reason.
 - **Review ping-pong.** The review loop has a stop rule, and the reviewer is a fresh context that starts at FAIL.
 - **Context bloat.** The text loaded into every session is capped in bytes, and the kit's own CI fails over the cap.
@@ -127,7 +127,7 @@ A rule is only as strong as the thing that checks it. The ladder, strongest firs
 | The memory index stays pointers-only and within its caps | CI check | `memory-lint.py` |
 | The project config matches the schema | CI check | `validate.py config` |
 | No push to a protected branch without the human's override | git hook | `protect.py pre-push` |
-| Writes to production and reads of stored secrets are refused; staging writes ask | agent hook (Claude Code) | `protect.py --hook (Claude Code)` |
+| Writes to production and printing a pack's secrets by name (key files, named secret variables) are refused; staging writes ask | agent hook (Claude Code) | `protect.py --hook (Claude Code)` |
 | Agents do not merge pull requests | agent hook (Claude Code) | `protect.py --hook, git-protected pack (Claude Code)` |
 | No process kills by name or pattern | agent hook (Claude Code) | `protect.py --hook, process pack (Claude Code)` |
 | A guard ask with no human present becomes a deny plus a card | agent hook (Claude Code) | `protect.py --hook in away mode (Claude Code)` |
@@ -152,9 +152,9 @@ Measured from the tree by `make facts`, which fails when this table and the tree
 <!-- facts:inside -->
 | Part | Count | Cap | Bytes |
 |---|---:|---:|---:|
-| Skills (`skills/*/SKILL.md`) | 10 | 10 | 33,361 |
+| Skills (`skills/*/SKILL.md`) | 10 | 10 | 33,432 |
 | Agents (`agents/*.md`) | 5 | 5 | 7,774 |
-| Scripts (`scripts/*.py`, shared `_lib.py` not counted) | 12 | 12 | 124,097 |
+| Scripts (`scripts/*.py`, shared `_lib.py` not counted) | 12 | 12 | 161,820 |
 | Always loaded (AGENTS block 1,500 + descriptions 2,638 + session-start cap 1,536) | - | 8,192 | 5,674 |
 <!-- /facts -->
 

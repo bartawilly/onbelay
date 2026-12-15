@@ -53,8 +53,8 @@ python3 <kit>/skills/setup/apply.py apply --git-hooks --ci
 
 | Flag | Adds |
 |---|---|
-| none | `onbelay.config.json` (only if absent), the managed block in `AGENTS.md`, an `@AGENTS.md` import in `CLAUDE.md`, and `.onbelay/` with the scripts in `bin/` |
-| `--git-hooks` | sets `core.hooksPath` to `.onbelay/hooks` (pre-commit and pre-push gates), unless another hooks path is set |
+| none | `onbelay.config.json` (only if absent), the managed block in `AGENTS.md`, an `@AGENTS.md` import in `CLAUDE.md` (skipped when `CLAUDE.md` is a link to `AGENTS.md`), and `.onbelay/` with the scripts in `bin/` |
+| `--git-hooks` | sets `core.hooksPath` to `.onbelay/hooks` (pre-commit and pre-push gates). Hooks that ran before, in `.git/hooks` or another hooks path, still run first. It refuses if a hook it cannot chain would stop running; husky 9 and git-lfs installs always hit this. `remove` restores the old setting |
 | `--ci` | `.github/workflows/onbelay-gates.yml` |
 
 Running it again changes nothing. Run it again after upgrading the kit to refresh `.onbelay/bin/` and the block.

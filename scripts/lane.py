@@ -8,10 +8,14 @@ Usage:
   lane.py list
   lane.py clean NAME                   run its cleanups, stop its recorded pids, remove the worktree
 Options: --root DIR. Only recorded pids are stopped; nothing is killed by name or pattern.
+A cleanup is one command with plain arguments, run without a shell. It must parse with no
+shell operators, $ or backticks, and the protect guard must allow it; both are checked when
+it is recorded and again before clean runs it.
 """
 import argparse
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -28,6 +32,50 @@ STUB = {
     "RESUME.md": "# Resume: %(name)s\n\nItem %(item)s on branch %(branch)s in %(path)s.\n"
                  "Re-read BRIEF.md and RULINGS.md, check `git status`, then carry on.\n",
 }
+
+
+SHELL_ONLY = "();<>|&"
+ONE_COMMAND = ("a cleanup is one command with plain arguments: no shell operators, $, backticks or "
+               "line breaks; record each command with its own --cleanup")
+
+
+def cleanup_argv(cmd):
+    """Split a cleanup into argv, or say why it cannot run without a shell."""
+    if not isinstance(cmd, str) or not cmd.strip() or any(c in cmd for c in "$`\n\r"):
+        return None, ONE_COMMAND
+    try:
+        lex = shlex.shlex(cmd, posix=True, punctuation_chars=SHELL_ONLY)
+        lex.whitespace_split = True
+        tokens = list(lex)
+        argv = shlex.split(cmd)
+    except ValueError as exc:
+        return None, "%s (%s)" % (ONE_COMMAND, exc)
+    if any(t and all(c in SHELL_ONLY for c in t) for t in tokens) or not argv:
+        return None, ONE_COMMAND
+    return argv, None
+
+
+def guard_verdict(root, cmd, cwd):
+    """The protect guard's decision for cmd; anything that goes wrong counts as a deny."""
+    try:
+        import protect  # read only: lanes reuse the guard's judgement, never change it
+        config = _lib.load_config(root)  # a broken config refuses every cleanup
+        verdict = tuple(protect.judge(cmd, config, cwd))
+        decision = verdict[0]
+    except Exception as exc:  # noqa: BLE001 - fail closed on any guard error
+        return "deny", "guard error: %s" % exc
+    return decision, " ".join(str(v) for v in verdict[1:4])
+
+
+def check_cleanup(root, cmd, cwd):
+    """Return (argv, None) when cmd may run, else (None, reason)."""
+    argv, why = cleanup_argv(cmd)
+    if argv is None:
+        return None, why
+    decision, detail = guard_verdict(root, cmd, cwd)
+    if decision != "allow":
+        return None, "protect says %s (%s); a lane only runs cleanups the guard allows" % (decision, detail)
+    return argv, None
 
 
 def registry_path(state):
@@ -82,14 +130,19 @@ def cmd_new(root, state, name, item_id):
     return 0
 
 
-def cmd_reg(state, name, pid, cleanup):
+def cmd_reg(root, state, name, pid, cleanup):
     reg = load_registry(state)
     if name not in reg["lanes"]:
         raise _lib.UsageError("no lane %s" % name)
-    if pid is None and not cleanup:
+    if pid is None and cleanup is None:
         raise _lib.UsageError("give --pid N and/or --cleanup CMD")
     if pid is not None and pid <= 1:
         raise _lib.UsageError("pid must be a single process id above 1")
+    if cleanup is not None:
+        path = reg["lanes"][name]["path"]
+        _, why = check_cleanup(root, cleanup, path if os.path.isdir(path) else root)
+        if why:
+            raise _lib.UsageError("cleanup %r refused: %s" % (cleanup, why))
     reg["lanes"][name]["resources"].append({"pid": pid, "cleanup": cleanup})
     _lib.write_json(registry_path(state), reg)
     print("%s: %d resources" % (name, len(reg["lanes"][name]["resources"])))
@@ -118,11 +171,19 @@ def cmd_clean(root, state, name):
         raise _lib.UsageError("no lane %s" % name)
     problems = []
     for res in lane["resources"]:
-        if res.get("cleanup"):
-            # The cleanup command was recorded by the project's own agent, like commands.test.
-            proc = subprocess.run(res["cleanup"], shell=True, cwd=lane["path"] if os.path.isdir(lane["path"]) else root)
-            if proc.returncode != 0:
-                problems.append("cleanup failed: %s" % res["cleanup"])
+        if res.get("cleanup") is not None:
+            # registry.json is local state any process can write, so the string is judged again.
+            cwd = lane["path"] if os.path.isdir(lane["path"]) else root
+            argv, why = check_cleanup(root, res["cleanup"], cwd)
+            if why:
+                problems.append("cleanup refused: %r: %s" % (res["cleanup"], why))
+            else:
+                try:
+                    code = subprocess.run(argv, cwd=cwd).returncode
+                except OSError as exc:
+                    code = "%s" % exc
+                if code != 0:
+                    problems.append("cleanup failed: %r (%s)" % (res["cleanup"], code))
         pid = res.get("pid")
         if isinstance(pid, int) and pid > 1 and alive(pid):
             os.kill(pid, signal.SIGTERM)
@@ -163,7 +224,7 @@ def main(argv):
     if args.cmd == "new":
         return cmd_new(root, state, args.name, args.item)
     if args.cmd == "reg":
-        return cmd_reg(state, args.name, args.pid, args.cleanup)
+        return cmd_reg(root, state, args.name, args.pid, args.cleanup)
     if args.cmd == "list":
         return cmd_list(state)
     if args.cmd == "clean":

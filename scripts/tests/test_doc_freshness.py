@@ -2,13 +2,20 @@ import json
 import os
 import unittest
 
-from _support import write
-from _diffcase import DiffCase
+from _support import git, write
+from _diffcase import DEMO_CONFIG, DiffCase
 
 
 class DocFreshness(DiffCase):
     def run_gate(self, *args):
         return self.gate("doc-freshness.py", "--base", "main", *args)
+
+    def test_base_map_holds_when_the_change_empties_it(self):
+        write(os.path.join(self.proj, "onbelay.config.json"), json.dumps(dict(DEMO_CONFIG, docs={"map": []})))
+        self.change("split.py", "x = 2\n")
+        proc = self.run_gate()
+        self.assertExit(proc, 1)
+        self.assertIn("docs/money.md", proc.stdout)
 
     def test_code_without_doc_fails(self):
         self.change("split.py", "x = 2\n")
@@ -58,9 +65,13 @@ class DocFreshness(DiffCase):
                                   "--body-file", self.body("x\n")), 1)
 
     def test_no_map_is_a_no_op(self):
-        write(os.path.join(self.proj, "onbelay.config.json"), json.dumps({"version": 1}))
-        self.change("split.py", "x = 3\n")
-        self.assertExit(self.run_gate(), 0)
+        proj = self.repo(name="nomap", config={"version": 1}, files={"split.py": "x = 1\n"})
+        git(proj, "checkout", "-q", "-b", "feat/z", env=self.env)
+        write(os.path.join(proj, "split.py"), "x = 3\n")
+        self.commit(proj)
+        proc = self.script("doc-freshness.py", "--base", "main", cwd=proj)
+        self.assertExit(proc, 0)
+        self.assertIn("no docs.map", proc.stdout)
 
 
 if __name__ == "__main__":

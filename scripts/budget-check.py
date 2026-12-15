@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """budget-check: hold the kit to its size caps.
 
-Usage: budget-check.py [--root DIR] [--json]
+Usage: budget-check.py [--root DIR] [--base REF] [--json]
 
 Always-loaded = the AGENTS block + every skill and agent description + the
 session-start injection (counted at its 1,536-byte cap). Also: each SKILL.md
 <= 8,192 bytes, each description <= 300 chars, and the skill, agent and
-script counts from kit.json caps. Exit 0 within every cap, 1 over any.
+script counts from kit.json caps. --base REF takes the caps from kit.json as committed at REF
+(CI passes the PR's base), so a change cannot raise a cap and pass under it in one step.
+Exit 0 within every cap, 1 over any, 2 usage.
 """
 import argparse
 import json
@@ -20,10 +22,19 @@ import _lib  # noqa: E402
 def main(argv):
     parser = argparse.ArgumentParser(prog="budget-check.py")
     parser.add_argument("--root", help="kit folder (default: nearest ancestor with kit.json)")
+    parser.add_argument("--base", help="take the caps from kit.json at this ref")
     parser.add_argument("--json", action="store_true", help="print the measurement as JSON")
     args = parser.parse_args(argv)
     root = _lib.kit_root(args.root)
     m = _lib.measure_kit(root)
+    if args.base:
+        text = _lib.file_at(root, args.base, "kit.json")
+        try:
+            base_kit = json.loads(text) if text is not None else {}
+        except ValueError as exc:
+            raise _lib.UsageError("%s:kit.json: %s" % (args.base, exc))
+        m["caps"] = dict(_lib.DEFAULT_CAPS)
+        m["caps"].update(base_kit.get("caps") or {})
     bad = _lib.budget_violations(m)
     if args.json:
         out = {

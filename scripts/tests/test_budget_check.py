@@ -2,7 +2,7 @@ import json
 import os
 import unittest
 
-from _support import TempCase, write
+from _support import TempCase, git, write
 
 
 def skill(name, desc, body="body\n"):
@@ -24,6 +24,20 @@ class BudgetCheck(TempCase):
 
     def check(self, root, *extra):
         return self.script("budget-check.py", "--root", root, *extra)
+
+    def test_base_caps_hold_when_the_change_raises_them(self):
+        root = self.make_kit(skills=10)
+        git(root, "init", "-q", env=self.env)
+        git(root, "symbolic-ref", "HEAD", "refs/heads/main", env=self.env)
+        self.commit(root, "base")
+        git(root, "checkout", "-q", "-b", "feat/more", env=self.env)
+        self.make_kit(skills=11, caps={"skills": 11, "agents": 5, "scripts": 12, "always_loaded_bytes": 8192})
+        self.commit(root, "raise the cap")
+        self.assertExit(self.check(root), 0)
+        proc = self.check(root, "--base", "main")
+        self.assertExit(proc, 1)
+        self.assertIn("skills: 11 over the cap of 10", proc.stdout)
+        self.assertExit(self.check(root, "--base", "no-such-ref"), 2)
 
     def test_pristine_passes(self):
         proc = self.check(self.make_kit())

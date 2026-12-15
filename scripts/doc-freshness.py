@@ -6,7 +6,8 @@ Usage: doc-freshness.py [--root DIR] [--base REF | --files-from F] [--body-file 
 docs.map in the config pairs code globs with doc paths. When a changed file matches a code
 glob, at least one of that entry's docs must be in the change, unless the PR body (or, without
 one, the commit messages) says `Doc-Impact: none - <reason>` (any dash). No map: nothing to do.
-Exit 0 pass, 1 stale, 2 usage.
+With --base the map comes from the config committed at REF, so a change cannot drop its own
+entry. Exit 0 pass, 1 stale, 2 usage.
 """
 import argparse
 import os
@@ -26,7 +27,7 @@ def main(argv):
     _lib.add_body_args(parser)
     args = parser.parse_args(argv)
     root = _lib.find_root(args.root) or os.getcwd()
-    config = _lib.load_config(root)
+    config = _lib.gate_config(args, root)
     mapping = config["docs"].get("map", [])
     if not mapping:
         print("doc-freshness: no docs.map, nothing to check")

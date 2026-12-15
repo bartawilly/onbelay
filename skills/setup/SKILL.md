@@ -36,7 +36,7 @@ python3 .../apply.py apply [--git-hooks] [--ci]
 - It writes `onbelay.config.json` only when absent; edit the file for answers 2 and 3.
 - It refreshes the block between `<!-- onbelay:begin -->` and `<!-- onbelay:end -->` in `AGENTS.md`, plus an `@AGENTS.md` import in `CLAUDE.md`. Text outside the markers is untouched.
 - It copies the gate scripts to `.onbelay/bin/` and creates `.onbelay/` with `memory/INDEX.md`, an empty `ledger.md` and a `.gitignore` for local state.
-- It never overrides another `core.hooksPath`.
+- With git hooks it chains existing pre-commit and pre-push hooks, and refuses rather than switch any other hook off.
 - A second run changes nothing; rerun it after upgrading the kit.
 
 ## 4. Check, with receipts

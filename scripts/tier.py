@@ -7,7 +7,9 @@ Usage:
                      fail when the body's `Tier:` line is below the floor (--strict: or absent)
   tier.py model TIER                                          print CLASS EFFORT ALIAS
 Options: --root DIR. Order: LIGHT < UI < STANDARD < DEEP. Each file takes its highest matching
-floor glob, else tiers.default; the change takes the highest of its files. Exit 0, 1, 2.
+floor glob, else tiers.default; the change takes the highest of its files. With --base the
+tiers come from the config committed at REF (defaults when it has none), not the working tree,
+so a change cannot lower its own floor. Exit 0, 1, 2.
 """
 import argparse
 import os
@@ -34,7 +36,7 @@ def main(argv):
     p_model.add_argument("tier")
     args = parser.parse_args(argv)
     root = _lib.find_root(args.root) or os.getcwd()
-    config = _lib.load_config(root)
+    config = _lib.gate_config(args, root)
     if args.cmd == "model":
         tier = args.tier.upper()
         if tier not in _lib.TIERS:

@@ -12,7 +12,7 @@ cd onbelay
 make check
 ```
 
-`make check` is the gate, and the kit's CI runs the same command. It runs the first four targets below; `make facts` is separate, so run it too when you touch the README or anything it counts:
+`make check` is the gate, and the kit's CI runs the same command. It runs all five targets below, `make facts` included. On a pull request, CI also measures the change against the caps in the base branch's `kit.json`, so a PR that raises a cap fails that step until the cap change has landed on its own:
 
 | Target | Runs |
 |---|---|

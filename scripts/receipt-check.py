@@ -4,8 +4,13 @@
 Usage: receipt-check.py [--root DIR] [--head] FILE...
        receipt-check.py [--root DIR] --event F         (GitHub event JSON: pull_request.body)
 
-A commit id is 7 to 40 lowercase hex characters holding at least one letter and one digit;
-each must pass `git cat-file -e`. --head also requires line 1 to read `HEAD: <40-hex>`.
+A commit id is 7 to 40 lowercase hex characters standing where a commit id goes:
+  after a label: HEAD:, head, Base:, commit, sha or receipt (with or without a colon,
+  the id bare or in backticks), as the kit's PR body, READY and ledger formats write them;
+  in backticks: a span that is exactly the id, holding a letter, on a line that names a
+  commit, receipt, sha, HEAD, revert or cherry-pick.
+Each must pass `git cat-file -e`. Other hex words (hostnames, colours, build hashes, prose)
+are not judged. --head also requires line 1 to read `HEAD: <40-hex>`.
 Exit 0 all resolve, 1 any invented or missing, 2 usage.
 """
 import argparse
@@ -16,16 +21,23 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _lib  # noqa: E402
 
-HEX = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])")
+# The id ends at a character that cannot continue a word, a path or a hostname.
+_END = r"(?![0-9A-Za-z_/-]|\.[0-9A-Za-z])"
+LABELLED = re.compile(r"\b(?i:head|base|commits?|sha|receipts?)\b:?[ \t]*(`?)([0-9a-f]{7,40})\1" + _END)
+TICKED = re.compile(r"`([0-9a-f]*[a-f][0-9a-f]*)`")
+CONTEXT = re.compile(r"(?i)\b(?:commits?|committed|receipts?|sha|head|revert\w*|cherry-pick\w*)\b")
 HEAD_LINE = re.compile(r"^HEAD: ([0-9a-f]{40})\s*$")
 
 
 def ids_in(text):
     out = []
-    for match in HEX.finditer(text):
-        token = match.group(0)
-        if re.search(r"[a-f]", token) and re.search(r"[0-9]", token) and token not in out:
-            out.append(token)
+    for line in text.splitlines():
+        found = [m.group(2) for m in LABELLED.finditer(line)]
+        if CONTEXT.search(line):
+            found += [m.group(1) for m in TICKED.finditer(line) if 7 <= len(m.group(1)) <= 40]
+        for token in found:
+            if token not in out:
+                out.append(token)
     return out
 
 

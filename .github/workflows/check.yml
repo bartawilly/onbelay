@@ -24,3 +24,11 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: make check
         run: make check PY=python
+      # The caps a PR is measured against come from its base branch, not from the PR.
+      - name: Budget against the base branch's caps
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+          python -B scripts/budget-check.py --base "origin/$BASE_REF"
