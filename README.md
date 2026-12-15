@@ -39,6 +39,8 @@ npx skills add bartawilly/onbelay
 
 Then, inside your project, ask the agent to **run the `setup` skill** (`/onbelay:setup` on Claude Code). It looks at the project, asks a few questions with defaults, and writes `onbelay.config.json`, a short block in `AGENTS.md` and the `.onbelay/` folder. Git hooks and a CI workflow are added only if you accept them. Running it again changes nothing, and it can be [removed](#uninstall).
 
+**Setup is what switches onbelay on.** In a project without `onbelay.config.json` the guard and the away loop do nothing, so installing the plugin never changes how your other repositories behave, and away mode refuses to start there.
+
 - Needs Python 3.8 or newer and git. Nothing else is installed.
 - `npx skills add` copies the skills but not the gate scripts. Clone the kit and point `ONBELAY_KIT` at it first: see [docs/install.md](docs/install.md).
 - These commands were run from a local path ([receipt](docs/receipts/2026-12-15-install.md)). The same commands against the GitHub URL have not been rehearsed yet.

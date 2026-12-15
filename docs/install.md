@@ -45,6 +45,8 @@ Not verified. The Cursor CLI could not log in under a test home, so skill discov
 
 ## 2. Run setup in your project
 
+Until this step has run, onbelay does nothing in the project: the guard allows every command and the away loop never holds a session, because both switch on only where `onbelay.config.json` exists. A config that exists but is broken does the opposite: the guard refuses every shell call until it is fixed. Away mode will not arm without a config.
+
 Ask your agent to run the `setup` skill (`/onbelay:setup` on Claude Code). It looks at the project, asks up to five questions with defaults, then runs:
 
 ```
