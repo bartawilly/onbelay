@@ -21,6 +21,20 @@ class KeepGoing(TempCase):
     def kg(self, *args):
         return self.script("keep-going.py", *args, cwd=self.proj)
 
+    def test_arm_refuses_without_a_valid_config_whatever_the_root(self):
+        bare = os.path.join(self.tmp, "bare")
+        os.makedirs(bare)
+        for root, text in ((bare, None), (self.proj, "{"), (self.proj, '{"version": 1, "nope": true}')):
+            if text is not None:
+                write(os.path.join(root, "onbelay.config.json"), text)
+            proc = self.script("keep-going.py", "--root", root, "arm", cwd=self.tmp)
+            self.assertExit(proc, 2)
+            self.assertIn("run setup first", proc.stderr)
+            self.assertFalse(os.path.exists(os.path.join(root, ".onbelay", "away.json")))
+        proc = self.script("keep-going.py", "arm", cwd=bare)
+        self.assertExit(proc, 2)
+        self.assertIn("run setup first", proc.stderr)
+
     def stop(self, session="s1", active=False, tasks=None, cwd=None):
         payload = {"session_id": session, "cwd": cwd or self.proj, "hook_event_name": "Stop",
                    "stop_hook_active": active, "background_tasks": tasks or []}

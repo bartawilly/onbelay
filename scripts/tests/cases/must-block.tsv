@@ -202,6 +202,20 @@ deny	export STRIPE_SECRET_KEY={LK}; node refund.js
 deny	B=main; git push origin $B
 deny	git push origin $(echo main)
 deny	git push origin "$TARGET"
+deny	source .env.production && psql "$DATABASE_URL" -c "delete from t"
+deny	. ./.env && psql "$DATABASE_URL" -c "delete from t"
+deny	export $(cat f | xargs) && psql "$DATABASE_URL" -c "delete from t"
+deny	unset DATABASE_URL; source f; psql "$DATABASE_URL" -c "delete from t"
+deny	unset DATABASE_URL; psql "$DATABASE_URL" -c "delete from t"
+deny	set -a; . ./prod.env; set +a; psql "$DATABASE_URL" -c "delete from t"
+deny	eval "$(cat env.sh)"; psql "$DATABASE_URL" -c "delete from t"
+deny	source .env && psql -c "delete from t"
+deny	source .env && git push origin "$BRANCH"
+deny	DATABASE_URL="$LANE_DB" npm run migrate
+deny	python3 - <<EOF{NL}import subprocess{NL}subprocess.run(["gh", "pr", "merge", "5"]){NL}EOF
+deny	python3 -c 'import subprocess; subprocess.run(["glab","mr","merge","5"])'
+ask	gh$u pr merge 5
+ask	source .env && psql "$DATABASE_URL" -c "select 1"
 ask	gh pr$u merge 5
 ask	git pu$u''sh origin main
 ask	gh p${x}r merge 5

@@ -102,7 +102,8 @@ def triggered(text, packs):
 def gate(text, packs):
     """A trigger in the text, also once quotes and backslashes are taken out (g''it is git)."""
     text = re.sub(r"[;&|()<>`\n]", " ", text) + " "
-    return triggered(text, packs) or triggered(re.sub(r"[\\'\"]", "", text), packs)
+    return triggered(text, packs) or triggered(re.sub(r"[\\'\"]", "", text), packs) or \
+        triggered(re.sub(r"[\\'\",\[\]{}]", " ", text), packs)
 
 
 _WORD_GATES = {}
@@ -507,8 +508,9 @@ def inline_code(name, args):
 
 class Cmd:
     def __init__(self, words, overlay, ssh_host, nonliteral=False, opaque=False, xargs=False, piped_from=None,
-                 code=None):
+                 code=None, words_view=None):
         self.code = code  # an opaque command's own code text, when it is known
+        self.words_view = words_view if words_view is not None else overlay
         self.words = words
         self.overlay = overlay
         self.ssh_host = ssh_host
@@ -539,10 +541,10 @@ class Cmd:
             if w.literal:
                 words.append(w)
                 continue
-            val, complete = word_value(w, self.overlay, current)
+            val, complete = word_value(w, self.words_view, current)
             words.append(Word(val) if complete else w)
         out = Cmd(words, self.overlay, self.ssh_host, self.nonliteral, self.opaque, self.xargs, self.piped_from,
-                  self.code)
+                  self.code, self.words_view)
         out._env_items = self.env_items
         return out
 
@@ -581,6 +583,13 @@ class Scope:
         self.version = 0
         self.export_versions = []
         self.export_names = []
+        self.tainted_at = None
+
+    def taint(self):
+        """From here on the line may have changed the environment: inherited values are unknown."""
+        self.version += 1
+        if self.tainted_at is None:
+            self.tainted_at = self.version
 
     def set(self, name, value, export=False):
         prev = self.entry(name, self.version)
@@ -633,6 +642,14 @@ class View:
             raise KeyError(name)
         return found[0]
 
+    def tainted(self):
+        view = self
+        while view is not None and view.scope is not None:
+            if view.scope.tainted_at is not None and view.scope.tainted_at <= view.version:
+                return True
+            view = view.scope.parent
+        return False
+
     def with_var(self, name, value):
         local = dict(self.local)
         local[name] = value
@@ -662,7 +679,28 @@ def var_value(name, overlay):
     found = overlay.entry(name) if overlay is not None else None
     if found is not None:
         return "" if found[0] is None else found[0]
+    if overlay is not None and overlay.tainted():
+        return None
     return os.environ.get(name)
+
+
+def assigned_value(word, overlay):
+    """The value an assignment word gives: its expansions resolved like any word, else the raw text."""
+    name, raw = assignment(word)
+    if word.literal:
+        return raw
+    parts, skip = [], len(name) + 1
+    for part in word.parts:
+        if skip and not isinstance(part, Exp):
+            if len(part) <= skip:
+                skip -= len(part)
+                continue
+            part, skip = part[skip:], 0
+        parts.append(part)
+    rhs = Word()
+    rhs.parts, rhs.literal = parts, False
+    value, complete = word_value(rhs, overlay)
+    return value if complete else raw
 
 
 def branch_query(text, current):
@@ -760,24 +798,30 @@ def expand(text, overlay, ssh_host, depth):
                 rest = [w.value for w in words[3:]] if len(words) > 2 and words[2].value == "in" else []
                 scope.set(words[1].value, " ".join(rest) or UNKNOWN_VALUE)
             continue
+        if words[0].literal and (
+                head in ("source", ".", "eval") or
+                (head == "set" and any(re.match(r"^-[A-Za-z]*a", w.value) or w.value == "allexport"
+                                       for w in words[1:])) or
+                (head in ("export", "declare", "typeset") and
+                 any(w.subs or (not w.literal and not assignment(w)) for w in words[1:]))):
+            scope.taint()
         if head in ("export", "readonly", "declare", "typeset", "local") and words[0].literal:
             export = head == "export" or any(w.value.startswith("-") and "x" in w.value for w in words[1:])
             for w in words[1:]:
                 pair = assignment(w)
                 if pair:
-                    scope.set(pair[0], pair[1], export)
+                    scope.set(pair[0], assigned_value(w, scope.view()), export)
                 elif export and VARNAME.fullmatch(w.value):
                     found = scope.entry(w.value, scope.version)
                     scope.set(w.value, found[0] if found else os.environ.get(w.value), True)
             continue
         if head == "unset" and words[0].literal:
             for w in words[1:]:
-                scope.set(w.value, None)
+                scope.set(w.value, UNKNOWN_VALUE)
             continue
         if all(assignment(w) for w in words):
             for w in words:
-                key, val = assignment(w)
-                scope.set(key, val)
+                scope.set(assignment(w)[0], assigned_value(w, scope.view()))
             continue
         core = list(words)
         while core and core[0].value in KEYWORDS_DROP:
@@ -793,19 +837,20 @@ def expand(text, overlay, ssh_host, depth):
 
 def unwrap(words, overlay, ssh_host, depth, seg, piped):
     xargs = False
+    base = overlay  # the command's own words expand before its NAME=value prefixes apply
 
     def cmd(**kw):
-        return Cmd(words, overlay, ssh_host, xargs=xargs, piped_from=piped, **kw)
+        return Cmd(words, overlay, ssh_host, xargs=xargs, piped_from=piped, words_view=base, **kw)
 
     while words:
         pair = assignment(words[0])
         if pair:
-            overlay = overlay.with_var(pair[0], pair[1])
+            overlay = overlay.with_var(pair[0], assigned_value(words[0], base))
             words.pop(0)
             continue
         first = words[0]
         if not first.literal:
-            name = resolve(first, overlay)
+            name = resolve(first, base)
             if name is None:
                 return [cmd(nonliteral=True)]
             words[0:1] = [Word(part) for part in name.split()] or [Word("")]
@@ -835,7 +880,7 @@ def unwrap(words, overlay, ssh_host, depth, seg, piped):
                     continue
                 pair = assignment(words[0])
                 if pair:
-                    overlay = overlay.with_var(pair[0], pair[1])
+                    overlay = overlay.with_var(pair[0], assigned_value(words[0], base))
                     words.pop(0)
                     continue
                 break
@@ -1032,6 +1077,8 @@ def scan_conn(value, hosts, services):
 def env_value(cmd, name, real):
     if name in cmd.overlay:
         return cmd.overlay[name]
+    if real and cmd.overlay.tainted():
+        return UNKNOWN_VALUE
     return os.environ.get(name) if real else None
 
 
@@ -1127,7 +1174,7 @@ def unresolved_targets(cmd):
 
 def url_host_env(pack, cmd, by_argv0, config):
     hosts, services = [], []
-    for val in cmd.argv + [v for _, v in cmd.env_items]:
+    for val in cmd.argv:
         scan_conn(val, hosts, services)
     if by_argv0 and unresolved_targets(cmd):
         hosts.append("?")
@@ -1151,16 +1198,23 @@ def url_host_env(pack, cmd, by_argv0, config):
                         break
                     if arg[pos] in takes:
                         break
+    # a target named on the command outranks inherited values the line may have changed
+    explicit = bool(hosts or services)
+    for _, val in cmd.env_items:
+        scan_conn(val, hosts, services)
     for var in list(pack.vars) + [v for v in PG_HOST_VARS + ("PGDATABASE",) if v not in pack.vars]:
         val = env_value(cmd, var, by_argv0)
-        if not val:
+        if not val or (explicit and val == UNKNOWN_VALUE):
             continue
         if "://" in val or "=" in val:
             scan_conn(val, hosts, services)
         elif var != "PGDATABASE":
             hosts.extend(val.split(","))
     service = env_value(cmd, "PGSERVICE", by_argv0)
-    if service:
+    if service == UNKNOWN_VALUE:
+        if not explicit:
+            hosts.append("?")
+    elif service:
         services.append(service)
     for name in services:
         hosts.extend(service_hosts(name, cmd))
@@ -1704,7 +1758,7 @@ def verb_unknown(cmd):
                 words.pop(0)
             continue
         seen += 1
-        if not w.literal and word_could_be(w, cmd.overlay, verbs):
+        if not w.literal and word_could_be(w, cmd.words_view, verbs):
             return True
     return False
 
@@ -1773,6 +1827,10 @@ def judge_cmd(cmd, packs, config, state, raw):
     if cmd.nonliteral:
         if gate(cmd.text + "\n" + env_text, packs):
             return [("deny", "-", "unknown", "non-literal")], []
+        first = cmd.words[0] if cmd.words else None
+        if first is not None and any(p for p, k in word_parts(first, cmd.words_view) if k) and \
+                word_could_be(first, cmd.words_view, sorted({a for p in packs for a in p.argv0})):
+            return [("ask", "-", "unknown", "non-literal-verb")], []
         return [], []
     cmd = cmd.resolved(state["current"])
     argv_text = cmd.text

@@ -42,10 +42,10 @@ class Base(TempCase):
 class Rows(Base):
     def test_row_counts(self):
         # the first 42 block rows and 40 allow rows are DESIGN s5; the rest are bypass classes
-        self.assertEqual(len(BLOCK), 208)
-        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 193)
-        self.assertEqual(sum(1 for r in BLOCK if r[1] == "ask"), 15)
-        self.assertEqual(len(ALLOW), 117)
+        self.assertEqual(len(BLOCK), 222)
+        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 205)
+        self.assertEqual(sum(1 for r in BLOCK if r[1] == "ask"), 17)
+        self.assertEqual(len(ALLOW), 123)
 
     def test_must_block(self):
         for num, expect, command in BLOCK:
@@ -384,6 +384,22 @@ class EnvResolution(Base):
     def test_line_wins_over_the_environment(self):
         self.expect("B=main; git push origin $B", 1, B="feat/x")
         self.expect("B=feat/x; git push origin $B", 0, B="main")
+
+    def test_after_source_the_environment_is_unknown(self):
+        cmd = 'source .env.production && psql "$DATABASE_URL" -c "delete from t"'
+        self.expect(cmd, 1, DATABASE_URL=fill("{LU}"))
+        self.expect('unset DATABASE_URL; psql "$DATABASE_URL" -c "delete from t"', 1, DATABASE_URL=fill("{LU}"))
+        self.expect('psql "$DATABASE_URL" -c "delete from t"', 0, DATABASE_URL=fill("{LU}"))
+        self.expect("source .env && git push origin $B", 1, B="feat/x")
+
+    def test_prefix_value_resolves_like_any_word(self):
+        self.expect('DATABASE_URL="$LANE_DB" npm run migrate', 0, LANE_DB=fill("{LU}"))
+        self.expect('DATABASE_URL="$LANE_DB" npm run migrate', 1, LANE_DB=fill("{PU}"))
+
+    def test_words_expand_before_the_prefix_applies(self):
+        cmd = 'DATABASE_URL=%s psql "$DATABASE_URL" -c "delete from t"' % fill("{LU}")
+        self.expect(cmd, 1, DATABASE_URL=fill("{PU}"))
+        self.expect(cmd, 0, DATABASE_URL=fill("{LU}"))
 
     def test_hook_reads_its_own_environment(self):
         proc = self.bash('psql "$APP_DB" -c "delete from t"', env=dict(self.env, APP_DB=fill("{PU}")))

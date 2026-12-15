@@ -196,9 +196,12 @@ def main(argv):
     sub.add_parser("brief")
     args = parser.parse_args(argv)
     root = _lib.find_root(args.root)
-    if not root:
-        raise _lib.UsageError("no %s here or above; run setup first" % _lib.CONFIG_NAME)
-    config = _lib.load_config(root)
+    if not root or not os.path.isfile(os.path.join(root, _lib.CONFIG_NAME)):
+        raise _lib.UsageError("no %s in %s; run setup first" % (_lib.CONFIG_NAME, root or "this folder or above"))
+    try:
+        config = _lib.load_config(root)
+    except _lib.ConfigError as exc:
+        raise _lib.UsageError("%s; fix it or run setup first" % exc)
     state = _lib.state_dir(root)
     if args.cmd == "arm":
         return cmd_arm(args, root, config)

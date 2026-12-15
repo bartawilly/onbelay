@@ -109,6 +109,12 @@ allow	caffeinate -i npm test
 allow	python3 - <<EOF{NL}print("git push"){NL}EOF
 allow	gh pr view $N
 allow	git log $REF
+allow	source venv/bin/activate && pytest
+allow	. ./.venv/bin/activate && psql -h localhost mydb -c "select 1"
+allow	source venv/bin/activate && psql -h localhost mydb -c "delete from t"
+allow	source venv/bin/activate && git push origin feat/x
+allow	DATABASE_URL={LU} npm run migrate
+allow	echo "high though" | grep -c gh
 allow	doas -u me npm test
 allow	stdbuf -o L npm test
 allow	pg_restore -d mydb "$DUMP"
