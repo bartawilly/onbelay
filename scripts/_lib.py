@@ -206,6 +206,50 @@ def load_config(root, strict=True):
     return deep_merge(DEFAULTS, data)
 
 
+def file_at(root, ref, rel):
+    """Text of rel (relative to root) as committed at ref, or None when ref has no such file."""
+    rc, _ = git(["rev-parse", "--verify", "--quiet", ref + "^{commit}"], cwd=root)
+    if rc != 0:
+        raise UsageError("unknown ref %s" % ref)
+    spec = "%s:./%s" % (ref, rel)
+    rc, _ = git(["cat-file", "-e", spec], cwd=root)
+    if rc != 0:
+        return None
+    try:
+        out = subprocess.run(["git", "show", spec], cwd=root, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, universal_newlines=True)
+    except OSError as exc:
+        raise UsageError("git not runnable: %s" % exc)
+    if out.returncode != 0:
+        raise UsageError("git show %s failed: %s" % (spec, out.stderr.strip()))
+    return out.stdout
+
+
+def config_at(root, ref):
+    """The config as committed at ref, merged over DEFAULTS; DEFAULTS when ref has none.
+    Gates given --base read their rules here, so a change cannot loosen the gate judging it."""
+    text = file_at(root, ref, CONFIG_NAME)
+    if text is None:
+        return copy.deepcopy(DEFAULTS)
+    where = "%s:%s" % (ref, CONFIG_NAME)
+    try:
+        data = json.loads(text)
+    except ValueError as exc:
+        raise ConfigError("%s: %s" % (where, exc))
+    errors = validate_schema(data, read_json(schema_path()))
+    if errors:
+        raise ConfigError("%s: %s" % (where, "; ".join(errors)))
+    if not isinstance(data, dict):
+        raise ConfigError("%s: not an object" % where)
+    return deep_merge(DEFAULTS, data)
+
+
+def gate_config(args, root):
+    """--base REF: the config at REF. Otherwise (--files-from, local runs) the working tree's."""
+    base = getattr(args, "base", None)
+    return config_at(root, base) if base else load_config(root)
+
+
 def git(args, cwd=None, check=False):
     """Run git; return (returncode, stdout stripped). Never raises on a non-zero exit unless check."""
     try:

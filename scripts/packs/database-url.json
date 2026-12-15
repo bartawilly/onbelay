@@ -2,19 +2,19 @@
   "name": "database-url",
   "version": 1,
   "triggers": ["psql", "pg_dump", "pg_restore", "createdb", "dropdb", "mysql", "mongosh", "mongodump",
-               "mongorestore", "redis-cli", "DATABASE_URL", "PGPASSWORD", "PGHOST", "postgres:",
-               "postgresql:", "mongodb", "redis:", "rediss:"],
+               "mongorestore", "redis-cli", "mariadb", "DATABASE_URL", "PGPASSWORD", "PGHOST", "PGSERVICE",
+               "PGDATABASE", "postgres:", "postgresql:", "mongodb", "redis:", "rediss:"],
   "match": {
     "argv0": ["psql", "pg_dump", "pg_dumpall", "pg_restore", "createdb", "dropdb", "mysql", "mysqldump",
-              "mongosh", "mongodump", "mongorestore", "redis-cli"],
+              "mariadb", "mongosh", "mongodump", "mongorestore", "redis-cli"],
     "text": ["\\b(postgres|postgresql|mysql|mongodb|mongodb\\+srv|redis|rediss)://",
-             "\\bDATABASE_URL\\b", "\\bPGPASSWORD\\b", "\\bPGHOST\\b"],
+             "\\bDATABASE_URL\\b", "\\bPGPASSWORD\\b", "\\bPG(HOST|HOSTADDR|SERVICE|SERVICEFILE|DATABASE)\\b"],
     "mcp": ["mcp__*postgres*", "mcp__*mysql*", "mcp__*database*"]
   },
   "env": {"extract": "url-host", "vars": ["DATABASE_URL", "PGHOST"], "rules": []},
   "read": [
     "^(pg_dump|pg_dumpall|mysqldump|mongodump)(\\s|$)",
-    "^(psql|mysql)\\b(?!(.*\\s(-c|--command|-e|--execute)(\\s|=)){2})(?!.*\\s(-f|--file)(\\s|=))(.*\\s(-c|--command|-e|--execute)(\\s+|=))\\s*((?i:select|show|explain)\\b|\\\\[a-z+]+)[^;]*(;\\s*((?i:select|show|explain)\\b|\\\\[a-z+]+)[^;]*)*;?\\s*$"
+    "^(psql|mysql|mariadb)(\\s|$)"
   ],
   "secrets": [
     "^(echo|printf)\\b.*\\$\\{?(DATABASE_URL|PGPASSWORD)\\b",

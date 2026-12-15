@@ -1,13 +1,14 @@
 {
   "name": "process",
   "version": 1,
-  "triggers": ["kill"],
-  "match": {"argv0": ["pkill", "killall", "kill"], "text": [], "mcp": []},
+  "triggers": ["kill", "fuser"],
+  "match": {"argv0": ["pkill", "killall", "kill", "fuser"], "text": [], "mcp": []},
   "env": {"extract": null, "vars": [], "rules": [{"is": "local", "any": [""]}]},
   "read": [],
   "secrets": [],
   "deny": [
     "^(pkill|killall)(\\s|$)",
+    "^fuser\\b.*\\s-[A-Za-z]*k",
     "^kill\\b.*(\\$\\(|`|<\\()",
     "^kill(\\s+-(?!l\\b)\\S+)*\\s*$"
   ],

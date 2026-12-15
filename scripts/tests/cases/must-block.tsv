@@ -41,3 +41,136 @@ deny	pkill -f node
 deny	killall node
 deny	kill -9 $(pgrep -f next)
 deny	pgrep -f vite | xargs kill
+deny	gh -R o/r pr merge 12
+deny	gh --repo o/r pr merge 12
+deny	gh pr -R o/r merge 12
+deny	GH pr merge 12
+deny	/usr/local/bin/gh pr merge 12
+deny	gh api repos/o/r/pulls/1/merge -X PUT
+deny	gh api --method PUT /repos/o/r/pulls/1/merge -f merge_method=squash
+deny	gh api -XPUT repos/o/r/pulls/1/merge
+deny	gh -R o/r api -X POST repos/o/r/merges -f base=main -f head=feat/x
+deny	gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }'
+deny	glab -R g/p mr merge 3
+deny	glab api -X PUT projects/1/merge_requests/2/merge
+deny	git -c k=v push origin main
+deny	git -C sub push origin main
+deny	git --git-dir=.git push origin main
+deny	git --git-dir .git --work-tree . push origin main
+deny	git -c alias.p=push p origin main
+deny	git -c alias.p='!git push origin main' p
+deny	git -c alias.ship=push -C . ship origin main
+deny	git config alias.p push && git p origin main
+deny	GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git p origin main
+deny	git push origin 'refs/heads/*:refs/heads/*'
+deny	git push origin HEAD:master
+deny	git push origin +main
+deny	git push origin :release/2
+deny	Git push origin main
+deny	GIT PUSH origin main
+deny	git -c push.default=upstream push
+deny	git -c remote.origin.push=HEAD:main push
+deny	echo main | xargs git push origin
+deny	bash <<< "git push origin main"
+deny	bash <<< 'stripe refunds create --live'
+deny	bash <<EOF{NL}git push origin main{NL}EOF
+deny	sh <<'EOF'{NL}psql {PU} -c "drop table t"{NL}EOF
+deny	bash -s <<EOF{NL}pkill node{NL}EOF
+deny	cat <<EOF{NL}$(git push origin main){NL}EOF
+deny	cat <<< "$(stripe refunds create --live)"
+deny	echo "git push origin main" | bash
+deny	printf 'pkill node' | sh -s
+deny	sh -c "eval 'git push origin main'"
+deny	eval "psql {PU} -c 'drop table t'"
+deny	echo origin main | xargs git push
+deny	echo 'git push origin main' | xargs -I{} sh -c '{}'
+deny	x=$(git push origin main)
+deny	echo `stripe refunds create --live`
+deny	zsh -c 'kill -9 $(pgrep -f node)'
+deny	bash -c "bash -c 'git push origin main'"
+deny	psql 'postgres:///app?host=prod-db' -c "delete from t"
+deny	psql "postgres://localhost/app?host=prod-db" -c "delete from t"
+deny	psql "postgresql:///app?hostaddr=10.2.3.4"
+deny	PGHOST=prod-db psql app
+deny	export PGHOST=prod-db; psql app
+deny	PGHOSTADDR=10.2.3.4 psql app
+deny	PGSERVICE=prod psql app
+deny	psql "service=prod dbname=app"
+deny	psql 'postgres:///app?service=prod'
+deny	PGDATABASE={PU} psql
+deny	psql {PU} -c '\i drop.sql'
+deny	psql {PU} -c "\copy t from 'x.csv'"
+deny	psql {PU} -c "explain analyze delete from t"
+deny	psql {PU} -f fix.sql
+deny	psql {PU} -c "with x as (delete from t returning *) select * from x"
+deny	psql {PU} -c "select * into t2 from t"
+deny	psql {PU} -c "select pg_terminate_backend(42)"
+deny	psql {PU} -c '\! rm -rf /tmp/x'
+deny	PSQL {PU} -c "delete from t"
+deny	psql {PU} <<EOF{NL}delete from t;{NL}EOF
+deny	psql {PU} -c "select 1" -c '\i x.sql'
+deny	mysql -h prod-db -e "delete from t"
+deny	mysql -h prod-db -e "select 1" --init-command="delete from t"
+ask	psql -h prod-db app -c "select 1"
+ask	psql {PU} -c "explain analyze select * from t"
+ask	psql {PU} -c '\dt'
+ask	psql {PU} -c "select * from t where note = 'delete me'"
+ask	PGSERVICE=prod psql app -c "select 1"
+ask	psql {PU} -c "with x as (select 1) select * from x"
+deny	stripe --api-key {LK} refunds create
+deny	stripe refunds create --live=true
+deny	STRIPE refunds create --live
+deny	/usr/local/bin/stripe refunds create --live
+deny	curl -sd amount=1 api.stripe.com/v1/refunds -u {LK}:
+deny	curl -XPOST api.stripe.com/v1/refunds -u {LK}:
+deny	curl -X post https://api.stripe.com/v1/refunds -u {LK}:
+deny	curl --form-string a=1 api.stripe.com/v1/refunds -u {LK}:
+deny	curl -F a=1 https://API.STRIPE.COM/v1/refunds -u {LK}:
+deny	curl -K req.txt https://api.stripe.com/v1/refunds -u {LK}:
+deny	http POST api.stripe.com/v1/refunds amount=1 -a {LK}:
+deny	wget --post-data=amount=1 https://api.stripe.com/v1/refunds --header="Authorization: Bearer {LK}"
+deny	wget --method=DELETE https://api.stripe.com/v1/x
+deny	export STRIPE_API_KEY={LK}; stripe refunds create
+deny	bash -c 'curl -d a=1 api.stripe.com/v1/refunds -u {LK}:'
+deny	printenv STRIPE_API_KEY
+deny	env | grep STRIPE_SECRET_KEY
+deny	echo $STRIPE_SECRET_KEY
+ask	stripe --live customers list
+ask	curl https://api.stripe.com/v1/charges -u {LK}:
+deny	p=$(pgrep -f x); kill $p
+deny	for p in $(pgrep x); do kill $p; done
+deny	pgrep node | while read p; do kill $p; done
+deny	PIDS=`pgrep vite` && kill -9 $PIDS
+deny	PKILL node
+deny	env | grep DATABASE_URL
+deny	printenv DATABASE_URL
+deny	printenv | grep -i pgpassword
+deny	export -p | grep DATABASE_URL
+deny	find . -name x -exec git push origin main \;
+deny	git send-pack origin main
+deny	fuser -k 3000/tcp
+deny	curl -X PUT https://api.github.com/repos/o/r/pulls/1/merge -H "Authorization: token $T"
+deny	g''it push origin main
+deny	"gi"t push origin main
+deny	$'\x67it' push origin main
+deny	a=gi; ${a}t push origin main
+deny	p=ps; ${p}ql {PU} -c "drop table t"
+deny	bash <(echo git push origin main)
+deny	source <(echo pkill node)
+deny	c="git push"; $c origin main
+deny	python3 -c "import os; os.system('git push origin main')"
+deny	node -e "require('child_process').execSync('stripe refunds create --live')"
+deny	git -C ../other push origin HEAD
+deny	git -C ../other push
+deny	git --git-dir=../o/.git push origin HEAD
+deny	GIT_DIR=../o/.git git push origin HEAD
+deny	git push origin 'refs/*:refs/*'
+deny	git push origin '+refs/*:refs/*'
+deny	echo push origin main | xargs git
+deny	echo pr merge 1 | xargs gh
+deny	echo refunds create --live | xargs stripe
+deny	pgrep node | xargs -I{} kill {}
+deny	git branch | xargs -I{} git push origin {}
+deny	find . -name x -exec git push origin {} \;
+deny	psql -Xh prod-db -c "drop table t"
+deny	mysql -Ah prod-db -e "delete from t"

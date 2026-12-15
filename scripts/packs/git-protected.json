@@ -1,10 +1,10 @@
 {
   "name": "git-protected",
   "version": 1,
-  "triggers": ["git", "gh ", "glab"],
+  "triggers": ["git", "gh ", "gh\t", "glab", "/merge"],
   "match": {
     "argv0": ["git", "gh", "glab"],
-    "text": [],
+    "text": ["/(pulls|merge_requests)/[^/\\s]+/merge\\b"],
     "mcp": ["mcp__*github*__merge_pull_request", "mcp__*gitlab*__merge_merge_request"]
   },
   "env": {"extract": "git-ref", "vars": [], "rules": []},
@@ -13,8 +13,7 @@
   "deny": [
     "^gh\\s+pr\\s+merge(\\s|$)",
     "^glab\\s+mr\\s+merge(\\s|$)",
-    "^gh\\s+api\\b.*\\bpulls/[^/\\s]+/merge\\b",
-    "^glab\\s+api\\b.*\\bmerge_requests/[^/\\s]+/merge\\b",
+    "(?i)^(curl|wget|http|https|xh)\\b.*/(pulls|merge_requests)/[^/\\s]+/merge\\b",
     "(?m)^ONBELAY_ALLOW_PUSH="
   ],
   "mcp_read": []

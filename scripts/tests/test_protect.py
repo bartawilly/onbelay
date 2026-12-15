@@ -12,7 +12,7 @@ def load_rows(name):
     rows = []
     for num, line in enumerate(lines[1:], 2):
         expect, command = line.split("\t", 1)
-        rows.append((num, expect, fill(command)))
+        rows.append((num, expect, fill(command).replace("{NL}", "\n")))
     return rows
 
 
@@ -41,10 +41,11 @@ class Base(TempCase):
 
 class Rows(Base):
     def test_row_counts(self):
-        self.assertEqual(len(BLOCK), 42)
-        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 40)
-        self.assertEqual(sum(1 for r in BLOCK if r[1] == "ask"), 2)
-        self.assertEqual(len(ALLOW), 40)
+        # the first 42 block rows and 40 allow rows are DESIGN s5; the rest are bypass classes
+        self.assertEqual(len(BLOCK), 175)
+        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 165)
+        self.assertEqual(sum(1 for r in BLOCK if r[1] == "ask"), 10)
+        self.assertEqual(len(ALLOW), 91)
 
     def test_must_block(self):
         for num, expect, command in BLOCK:
@@ -113,12 +114,21 @@ class Hook(Base):
         self.assertExit(proc, 0)
         self.assertEqual(proc.stdout, "")
 
-    def test_no_root_uses_defaults(self):
-        bare = os.path.join(self.tmp, "bare")
-        os.makedirs(bare)
-        proc = self.hook({"tool_name": "Bash", "tool_input": {"command": "stripe refunds create --live"},
-                          "cwd": bare})
+    def test_monitor_tool_is_judged(self):
+        proc = self.hook({"tool_name": "Monitor", "tool_input": {"command": "git push origin main",
+                                                                 "description": "x"}})
         self.assertEqual(json.loads(proc.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
+        proc = self.hook({"tool_name": "Monitor", "tool_input": {"command": "npm test", "description": "x"}})
+        self.assertEqual(proc.stdout, "")
+
+    def test_hooks_json_matcher_covers_shell_tools(self):
+        import re
+        from _support import KIT
+        with open(os.path.join(KIT, "hooks", "claude", "hooks.json")) as fh:
+            matcher = json.load(fh)["hooks"]["PreToolUse"][0]["matcher"]
+        for tool in ("Bash", "Monitor", "mcp__github__merge_pull_request"):
+            self.assertTrue(re.fullmatch(matcher, tool), tool)
+        self.assertFalse(re.fullmatch(matcher, "Edit"))
 
     def test_works_from_a_copied_bin(self):
         import shutil
@@ -263,6 +273,135 @@ class PrePush(Base):
     def test_human_override(self):
         env = dict(self.env, ONBELAY_ALLOW_PUSH="1")
         self.assertExit(self.push("refs/heads/main %s refs/heads/main %s\n" % ("a" * 40, "b" * 40), env=env), 0)
+
+
+class NoConfig(Base):
+    """A repo without onbelay.config.json: the guard and keep-going stay out of the way."""
+
+    def setUp(self):
+        super().setUp()
+        self.bare = self.repo(name="bare")
+
+    def test_hook_is_silent(self):
+        for command in ("git push origin main", "stripe refunds create --live", "pkill node"):
+            proc = self.hook({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": self.bare})
+            self.assertExit(proc, 0)
+            self.assertEqual(proc.stdout, "", command)
+        proc = self.hook({"tool_name": "mcp__stripe__create_refund", "tool_input": {}, "cwd": self.bare})
+        self.assertEqual(proc.stdout, "")
+
+    def test_unparseable_hook_input_is_silent(self):
+        proc = self.script("protect.py", "--hook", stdin='{"tool_name": "Bash", "command": "git push',
+                           cwd=self.bare)
+        self.assertExit(proc, 0)
+        self.assertEqual(proc.stdout, "")
+
+    def test_check_allows(self):
+        proc = self.script("protect.py", "check", "--", "git push origin main", cwd=self.bare)
+        self.assertExit(proc, 0)
+        self.assertTrue(proc.stdout.startswith("allow "))
+
+    def test_pre_push_passes(self):
+        line = "refs/heads/main %s refs/heads/main %s\n" % ("a" * 40, "0" * 40)
+        proc = self.script("protect.py", "pre-push", "origin", "url", stdin=line, cwd=self.bare)
+        self.assertExit(proc, 0)
+
+    def test_keep_going_is_silent(self):
+        write(os.path.join(self.bare, ".onbelay", "away.json"), "{}")
+        payload = {"session_id": "s1", "cwd": self.bare, "hook_event_name": "Stop", "stop_hook_active": False}
+        proc = self.script("keep-going.py", "--hook", stdin=json.dumps(payload), cwd=self.bare)
+        self.assertExit(proc, 0)
+        self.assertEqual(proc.stdout, "")
+
+
+class BadConfig(Base):
+    """A config that exists but does not load or validate: fail closed."""
+
+    def breaks(self):
+        yield "not json", "{"
+        yield "unknown key", json.dumps({"version": 1, "nope": True})
+
+    def test_hook_denies_with_the_error(self):
+        for label, text in self.breaks():
+            with self.subTest(label):
+                write(os.path.join(self.proj, "onbelay.config.json"), text)
+                for command in ("ls", "git push origin main"):
+                    out = json.loads(self.bash(command).stdout)["hookSpecificOutput"]
+                    self.assertEqual(out["permissionDecision"], "deny")
+                    self.assertIn("onbelay.config.json", out["permissionDecisionReason"])
+                out = json.loads(self.hook({"tool_name": "mcp__x__y", "tool_input": {}}).stdout)
+                self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_check_and_pre_push_fail(self):
+        write(os.path.join(self.proj, "onbelay.config.json"), "{")
+        proc = self.check("ls")
+        self.assertExit(proc, 1)
+        self.assertTrue(proc.stdout.startswith("deny "))
+        line = "refs/heads/feat/x %s refs/heads/feat/x %s\n" % ("a" * 40, "b" * 40)
+        proc = self.script("protect.py", "pre-push", "origin", "url", stdin=line, cwd=self.proj)
+        self.assertExit(proc, 1)
+
+
+class ServiceFile(Base):
+    def test_service_resolves_through_the_file(self):
+        write(os.path.join(self.home, ".pg_service.conf"),
+              "[prod]\nhost=prod-db\ndbname=app\n\n[dev]\nhost=localhost\ndbname=app\n")
+        cases = [
+            ("allow", 'PGSERVICE=dev psql -c "drop table t"'),
+            ("ask", 'PGSERVICE=prod psql -c "select 1"'),
+            ("deny", 'PGSERVICE=prod psql -c "drop table t"'),
+            ("deny", 'psql "service=prod" -c "drop table t"'),
+            ("deny", 'PGSERVICE=gone psql -c "drop table t"'),
+        ]
+        for expect, command in cases:
+            with self.subTest(command=command):
+                self.assertEqual(self.check(command).stdout.split()[0], expect, self.check(command).stdout)
+
+
+class Limits(Base):
+    """Finding 11: a size cap, and no regex that blows up on long runs of the same character."""
+
+    def test_over_cap_asks_and_denies_when_away(self):
+        command = "echo " + "a" * (64 * 1024 + 1)
+        proc = self.check(command)
+        self.assertExit(proc, 3)
+        self.assertIn("too-long", proc.stdout)
+        proc = self.check(command, env=dict(self.env, ONBELAY_AWAY="1"))
+        self.assertExit(proc, 1)
+
+    def test_long_inputs_judge_fast(self):
+        import sys
+        import time
+        from _support import SCRIPTS
+        sys.path.insert(0, SCRIPTS)
+        import _lib
+        import protect
+        config = _lib.load_config(self.proj)
+        sp = " " * 30000
+        commands = [
+            fill('psql {PU} -c "' + sp + '"'),
+            fill('psql {PU} -c "select' + sp + '1' + sp + '"'),
+            fill('psql {PU} -c "' + sp[:15000] + 'select 1;' + sp[:15000] + ';' + sp[:15000] + '"'),
+            'bash -c "' + sp + 'git push"',
+            'git -c "' + sp + '" push origin feat/x',
+            "stripe" + " -a" * 10000 + " get",
+            "stripe" + sp + "customers" + sp + "list",
+            "curl" + sp + "api.stripe.com/v1/x" + " -H a" * 5000,
+            "kill" + sp + "1",
+            "kill" + " -9" * 10000,
+            "gh api" + sp + "repos/o/r/pulls/1/merge",
+            "echo " + "$(" * 6 + "git push" + ")" * 6,
+            "cat <<EOF\n" + ("$(git status)" * 800) + "\nEOF",
+            "find ." + " -exec git status ;" * 300,
+            # every unknown git verb may be an alias: the lookup must not cost a process per verb
+            "; ".join("git zz%d x" % n for n in range(300)) + "; git push origin feat/x",
+        ]
+        for command in commands:
+            with self.subTest(command=command[:40]):
+                start = time.perf_counter()
+                protect.judge(command, config, self.proj)
+                took = time.perf_counter() - start
+                self.assertLess(took, 0.2, "%.3f s for %r" % (took, command[:60]))
 
 
 if __name__ == "__main__":

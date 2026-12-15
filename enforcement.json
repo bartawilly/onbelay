@@ -5,7 +5,7 @@
   {"rule": "The memory index stays pointers-only and within its caps", "level": "ci", "by": "memory-lint.py"},
   {"rule": "The project config matches the schema", "level": "ci", "by": "validate.py config"},
   {"rule": "No push to a protected branch without the human's override", "level": "git-hook", "by": "protect.py pre-push"},
-  {"rule": "Writes to production and reads of stored secrets are refused; staging writes ask", "level": "agent-hook", "by": "protect.py --hook (Claude Code)"},
+  {"rule": "Writes to production and printing a pack's secrets by name (key files, named secret variables) are refused; staging writes ask", "level": "agent-hook", "by": "protect.py --hook (Claude Code)"},
   {"rule": "Agents do not merge pull requests", "level": "agent-hook", "by": "protect.py --hook, git-protected pack (Claude Code)"},
   {"rule": "No process kills by name or pattern", "level": "agent-hook", "by": "protect.py --hook, process pack (Claude Code)"},
   {"rule": "A guard ask with no human present becomes a deny plus a card", "level": "agent-hook", "by": "protect.py --hook in away mode (Claude Code)"},
