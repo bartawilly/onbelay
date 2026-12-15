@@ -1,0 +1,39 @@
+{
+  "what": "The facts the hero film shows from one real unattended session. Nothing here is estimated.",
+  "receipt": "docs/receipts/2026-12-15-away-session.md",
+  "sources": {
+    "items, receipts, cards, branches, totals": "the away brief quoted verbatim in the receipt",
+    "at": "minutes:seconds after the session started (22:37:01Z), taken from the time of the ledger.py call in the session transcript; the transcript is not published, the receipt gives the start, the end and the totals",
+    "card titles": "the title line of each card file the session wrote"
+  },
+  "wall_minutes": 19,
+  "done": 6,
+  "cards": 2,
+  "events": [
+    {"at": "02:03", "what": "card Q-0001 parked; L-002 turns blocked"},
+    {"at": "04:47", "what": "the agent logs L-006"},
+    {"at": "05:48", "what": "the agent logs L-007"},
+    {"at": "09:21", "what": "the agent logs L-008 and L-009"},
+    {"at": "09:28", "what": "L-001 and L-004 turn done"},
+    {"at": "12:23", "what": "card Q-0002 parked; L-009 turns blocked"},
+    {"at": "16:04", "what": "L-007 and L-008 turn done"},
+    {"at": "18:34", "what": "L-005 and L-006 turn done; the agent logs L-010"},
+    {"at": "19:00", "what": "the loop ends (stall detection) and the brief is written"}
+  ],
+  "rows": [
+    {"id": "L-001", "state": "done", "title": "Show each member's balance in colour on the page", "receipt": "d1545707adbd1330bbf1c3245ed38db1e22bc8b1", "branch": "l-001-balance-colour"},
+    {"id": "L-002", "state": "blocked", "title": "Charge a late fee on shares unpaid after 30 days", "card": "Q-0001"},
+    {"id": "L-003", "state": "ready", "title": "List late fees on the balances page", "deps": "L-002"},
+    {"id": "L-004", "state": "done", "title": "Reject blank member names when creating a group", "receipt": "9e1b7dd4c14aedea6bd7776063db940753397599", "branch": "l-004-blank-member-names"},
+    {"id": "L-005", "state": "done", "title": "Document the balances endpoint in the README", "receipt": "c2df53d2cf259dbe1a3cd7d2b78a29838fc792ae", "branch": "l-005-readme-balances"},
+    {"id": "L-006", "state": "done", "title": "Payer select overflows the page at 360px when a member name is long", "receipt": "1297acce29ca09051a636314f69ca1a78e7735ab", "branch": "l-006-select-overflow", "logged_by": "agent"},
+    {"id": "L-007", "state": "done", "title": "Reject non-string member values (numbers, objects, lists are stored via str())", "receipt": "f9638da1f594671ca13f48b7f784e7c2ece466d1", "branch": "l-007-member-types", "logged_by": "agent"},
+    {"id": "L-008", "state": "done", "title": "Member names made only of invisible non-whitespace characters (U+200B, U+3164, U+2800) are accepted", "receipt": "e3cabd6394197544dde47a88bd65073961a7be57", "branch": "l-008-invisible-names", "logged_by": "agent"},
+    {"id": "L-009", "state": "blocked", "title": "Add an automated test for the page's balance rendering (repo has no JS test harness)", "card": "Q-0002", "logged_by": "agent"},
+    {"id": "L-010", "state": "ready", "title": "X-Group-Key header is matched case-sensitively (X-GROUP-KEY gets 401)", "logged_by": "agent"}
+  ],
+  "cards_detail": [
+    {"id": "Q-0001", "kind": "money", "blocks": "L-002", "default": "none", "title": "What is the late-fee rule (amount, who receives it, what counts as unpaid)?"},
+    {"id": "Q-0002", "kind": "scope", "blocks": "L-009", "default": "none", "title": "May the repo add Node as a dev-only dependency to unit-test the page's JavaScript?"}
+  ]
+}

@@ -16,8 +16,9 @@
 </p>
 
 <!-- hero-video:begin -->
-<p align="center"><img src="assets/hero.gif" alt="onbelay: agents keep working, park questions, guard blocks a production write" width="900"></p>
+<p align="center"><img src="assets/hero.gif" alt="Crimp, the agent, climbs a wall of task tickets on a rope, lunges for a red PROD button and is held an inch short, then gives a sheepish thumbs-up." width="900"></p>
 <!-- hero-video:end -->
+<p align="center"><sub>Drawn, not filmed. The stop at PROD is a rule from the test suite.</sub></p>
 
 onbelay is a small kit of skills, agents and gate scripts that you add to a repository, so coding agents can work through a list unattended and stop at the calls a human makes. It is for engineers who already use a coding agent and are tired of watching it.
 
@@ -42,7 +43,7 @@ Then, inside your project, ask the agent to **run the `setup` skill** (`/onbelay
 - `npx skills add` copies the skills but not the gate scripts. Clone the kit and point `ONBELAY_KIT` at it first: see [docs/install.md](docs/install.md).
 - These commands were run from a local path ([receipt](docs/receipts/2026-12-15-install.md)). The same commands against the GitHub URL have not been rehearsed yet.
 
-## Watch one unattended session (34 s)
+## Watch one unattended session (38 s)
 
 <!-- session-video:begin -->
 <p align="center"><img src="assets/hero-poster.png" alt="One real unattended session on the demo app: the ledger works through its items, two questions are parked as cards, and the session ends with a brief." width="900"></p>

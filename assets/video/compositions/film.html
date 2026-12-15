@@ -1,0 +1,558 @@
+<template>
+  <style>
+    #film { position: absolute; inset: 0; overflow: hidden; background: #efe6d6; }
+    #f-svg { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+    #f-svg text { font-family: "Outfit", sans-serif; }
+    #f-svg .mono { font-family: "IBM Plex Mono", monospace; }
+    #f-figs { position: absolute; left: 64px; top: 240px; width: 700px; font-family: "Outfit", sans-serif; color: #1d2733; }
+    #f-figs .f-line { font-size: 72px; line-height: 82px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+    #f-fig2 { color: #1f7a50; }
+    #f-fig3, #f-fig4 { color: #1d5fc4; }
+    #f-fig5 { margin-top: 8px; font-size: 30px; line-height: 38px; font-weight: 400; color: #5b6b7d; white-space: nowrap; }
+  </style>
+  <div id="film" data-composition-id="film" data-width="1920" data-height="1080">
+    <svg id="f-svg" viewBox="330 700 1440 810" preserveAspectRatio="xMidYMid slice" data-layout-allow-overflow>
+      <defs>
+        <pattern id="f-holes" width="125" height="125" patternUnits="userSpaceOnUse">
+          <circle cx="62" cy="62" r="7" fill="#e7dcc7" />
+        </pattern>
+      </defs>
+      <!-- the office -->
+      <rect x="-400" y="-400" width="3700" height="2500" fill="#efe6d6" />
+      <rect x="-400" y="1480" width="3700" height="700" fill="#e0d4bd" />
+      <rect x="-400" y="1474" width="3700" height="10" fill="#d3c5a9" />
+      <!-- the wall clock -->
+      <g id="f-clock" transform="translate(330,250)">
+        <circle r="98" fill="#1d2733" />
+        <circle r="84" fill="#ffffff" />
+        <g id="f-ticks" stroke="#9fb0c3" stroke-width="6" stroke-linecap="round"></g>
+        <line id="f-hour" x1="0" y1="8" x2="0" y2="-44" stroke="#1d2733" stroke-width="11" stroke-linecap="round" />
+        <line id="f-min" x1="0" y1="10" x2="0" y2="-68" stroke="#1d2733" stroke-width="8" stroke-linecap="round" />
+        <circle r="8" fill="#e6a100" />
+      </g>
+      <g id="f-mins" opacity="0">
+        <text x="470" y="272" font-size="62" font-weight="700" fill="#1d2733">19 minutes</text>
+      </g>
+      <!-- the ticket wall: the backlog -->
+      <rect x="1150" y="50" width="1610" height="1432" rx="20" fill="#f8f2e6" />
+      <rect x="1150" y="50" width="1610" height="1432" rx="20" fill="url(#f-holes)" />
+      <rect x="1180" y="1452" width="1550" height="52" rx="22" fill="#2c3c53" />
+      <rect x="1180" y="1452" width="1550" height="14" rx="7" fill="#3a4d68" />
+      <g id="f-cards"></g>
+      <!-- the one red thing -->
+      <g id="f-prod">
+        <rect x="2440" y="248" width="240" height="312" rx="28" fill="#1d2733" />
+        <circle cx="2560" cy="386" r="92" fill="#b3262b" />
+        <circle cx="2560" cy="378" r="86" fill="#e5484d" />
+        <ellipse cx="2532" cy="340" rx="36" ry="20" fill="#ffffff" opacity="0.45" transform="rotate(-24 2532 340)" />
+        <text x="2560" y="532" font-size="50" font-weight="700" fill="#f7f3ea" text-anchor="middle" letter-spacing="3">PROD</text>
+        <g id="f-glint"><path d="M0,-34 L8,-8 L34,0 L8,8 L0,34 L-8,8 L-34,0 L-8,-8 Z" fill="#ffffff" /></g>
+      </g>
+      <!-- the belay box: this is onbelay -->
+      <g id="f-box">
+        <rect x="1698" y="140" width="24" height="18" rx="5" fill="#6b7c8f" />
+        <rect x="1592" y="58" width="236" height="90" rx="18" fill="#1d2733" />
+        <rect x="1592" y="122" width="236" height="10" fill="#e6a100" />
+        <text x="1694" y="104" font-size="32" font-weight="600" fill="#f7f3ea" text-anchor="middle" data-layout-ignore>onbelay</text>
+        <circle cx="1796" cy="92" r="12" fill="#3a4d68" />
+        <circle id="f-lock" cx="1796" cy="92" r="12" fill="#f6b62b" opacity="0" />
+        <g id="f-click" opacity="0">
+          <path d="M1826,60 L1850,40 M1836,92 L1868,92 M1826,124 L1850,144" stroke="#e6a100" stroke-width="7" stroke-linecap="round" fill="none" />
+          <text class="mono" x="1882" y="102" font-size="32" font-weight="600" fill="#1d2733" data-layout-ignore>click</text>
+        </g>
+      </g>
+      <g id="f-rope">
+        <path id="f-rope-a" fill="none" stroke="#e6a100" stroke-width="10" stroke-linecap="round" />
+        <path id="f-rope-b" fill="none" stroke="#1d5fc4" stroke-width="10" stroke-dasharray="3 14" />
+        <g id="f-biner"><rect x="-12" y="-22" width="24" height="44" rx="12" fill="none" stroke="#b97f00" stroke-width="8" /></g>
+      </g>
+      <g id="f-dev"></g>
+      <!-- the standing desk -->
+      <g id="f-desk">
+        <rect x="500" y="1250" width="22" height="232" fill="#6b7c8f" />
+        <rect x="1048" y="1250" width="22" height="232" fill="#6b7c8f" />
+        <rect x="470" y="1230" width="630" height="28" rx="9" fill="#3a4d68" />
+        <rect x="598" y="1220" width="176" height="12" rx="6" fill="#6b7c8f" />
+        <rect x="610" y="1124" width="152" height="100" rx="12" fill="#9fb0c3" />
+        <circle cx="686" cy="1174" r="10" fill="#f7f3ea" />
+        <rect x="830" y="1190" width="124" height="40" rx="7" fill="#55657a" />
+        <rect x="492" y="1214" width="108" height="18" rx="8" fill="#1d2733" />
+        <g id="f-merge"><path d="M506,1214 a40,30 0 0 1 80,0 Z" fill="#1d5fc4" /><path d="M518,1206 a28,20 0 0 1 30,-18" fill="none" stroke="#6ea2ee" stroke-width="6" stroke-linecap="round" /></g>
+        <rect x="486" y="1264" width="120" height="46" rx="10" fill="#1d2733" />
+        <text x="546" y="1297" font-size="28" font-weight="600" fill="#f7f3ea" text-anchor="middle" data-layout-ignore>Merge</text>
+        <g id="f-deskmug">
+          <path d="M818,1196 h18 a11,11 0 0 1 0,24 h-12" fill="none" stroke="#f7f3ea" stroke-width="8" />
+          <rect x="786" y="1182" width="40" height="48" rx="8" fill="#f7f3ea" />
+          <path d="M798,1170 q-9,-12 0,-24 q9,-12 0,-24 M814,1166 q-9,-10 0,-20 q9,-10 0,-20" fill="none" stroke="#9fb0c3" stroke-width="5" stroke-linecap="round" />
+        </g>
+      </g>
+      <g id="f-crimp"></g>
+      <g id="f-rope2">
+        <path id="f-rope-c" fill="none" stroke="#e6a100" stroke-width="10" stroke-linecap="round" />
+        <path id="f-rope-d" fill="none" stroke="#1d5fc4" stroke-width="10" stroke-dasharray="3 14" />
+        <g id="f-biner2"><rect x="-13" y="-24" width="26" height="46" rx="13" fill="none" stroke="#b97f00" stroke-width="8" /></g>
+      </g>
+      <g id="f-twins"></g>
+      <g id="f-trayfront">
+        <rect x="826" y="1204" width="132" height="28" rx="7" fill="#45566a" />
+        <text x="892" y="1225" font-size="20" font-weight="600" fill="#f7f3ea" text-anchor="middle" data-layout-ignore>for you</text>
+      </g>
+      <g id="f-fx">
+        <g id="f-tick1" opacity="0"><path d="M-30,-20 L-52,-36 M-36,6 L-64,6 M-28,30 L-48,48" stroke="#e6a100" stroke-width="7" stroke-linecap="round" fill="none" /></g>
+        <g id="f-tick2" opacity="0"><path d="M-34,-26 L-50,-50 M0,-40 L0,-70 M34,-26 L50,-50" stroke="#1d5fc4" stroke-width="7" stroke-linecap="round" fill="none" /></g>
+      </g>
+      <g id="f-bubbles" data-layout-allow-overlap></g>
+    </svg>
+    <div id="f-figs">
+      <div id="f-fig1" class="f-line">19 min.</div>
+      <div id="f-fig2" class="f-line">6 done.</div>
+      <div id="f-fig3" class="f-line">2 questions for you.</div>
+      <div id="f-fig4" class="f-line">You merge.</div>
+      <div id="f-fig5">One real session, 15-12-2026. Drawn, not filmed.</div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var NS = "http://www.w3.org/2000/svg", OB = window.OB, P = OB.POSE;
+      var $ = function (id) { return document.getElementById(id); };
+      var svg = $("f-svg");
+      var tl = gsap.timeline({ paused: true });
+      function el(parent, tag, attrs, text) {
+        var e = document.createElementNS(NS, tag);
+        for (var k in attrs) e.setAttribute(k, attrs[k]);
+        if (text) e.textContent = text;
+        parent.appendChild(e);
+        return e;
+      }
+      /* something that moves: position, turn, scale and opacity about its own origin */
+      function mover(g, ox, oy, d) {
+        d = Object.assign({ x: 0, y: 0, r: 0, s: 1, sy: 1, o: 1 }, d || {});
+        return OB.state(d, function (v) {
+          g.setAttribute("transform", "translate(" + (v.x + ox) + "," + (v.y + oy) + ") rotate(" + v.r + ") scale(" + v.s + "," + (v.s * v.sy) + ") translate(" + (-ox) + "," + (-oy) + ")");
+          g.setAttribute("opacity", v.o);
+        });
+      }
+      function cut(st, at, vals) { st.to(tl, at, 0.001, vals, "none"); }
+
+      /* ---------- the camera is the viewBox ---------- */
+      var cam = OB.state({ x: 330, y: 700, w: 1440 }, function (v) {
+        svg.setAttribute("viewBox", v.x + " " + v.y + " " + v.w + " " + v.w * 0.5625);
+      });
+      var CAM = {
+        desk: { x: 330, y: 700, w: 1440 }, clip: { x: 450, y: 790, w: 960 }, wide: { x: 130, y: 30, w: 2640 },
+        low: { x: 790, y: 620, w: 1600 }, up: { x: 1150, y: 40, w: 1600 }, gag: { x: 1836, y: 128, w: 1000 },
+        clock: { x: 150, y: 70, w: 640 }
+      };
+
+      /* ---------- the ticket wall ---------- */
+      var CX = 1710, W = 320, H = 180, ROW = [1200, 950, 700, 450, 200];
+      var LX = CX - 145 - W, RX = CX + 145;
+      function rowY(r) { return ROW[r] + 90 + 112; }
+      var TICKETS = [
+        { id: "L-001", r: 0, side: -1, sha: "d154570" }, { id: "L-002", r: 0, side: 1, badge: "$" },
+        { id: "L-003", r: 1, side: -1 }, { id: "L-004", r: 1, side: 1, sha: "9e1b7dd" },
+        { id: "L-005", r: 2, side: -1, sha: "c2df53d" }, { id: "L-006", r: 2, side: 1, sha: "1297acc", late: 1 },
+        { id: "L-007", r: 3, side: -1, sha: "f9638da", late: 1 }, { id: "L-008", r: 3, side: 1, sha: "e3cabd6", late: 1 },
+        { id: "L-009", r: 4, side: -1, badge: "+", late: 1 }, { id: "L-010", r: 4, side: 1, late: 1 }
+      ];
+      var card = {};
+      TICKETS.forEach(function (t, i) {
+        var x = t.side < 0 ? LX : RX, y = ROW[t.r], cx = x + W / 2, cy = y + H / 2;
+        var g = el($("f-cards"), "g", {}), inner = el(g, "g", {});
+        el(inner, "rect", { x: x + 7, y: y + 9, width: W, height: H, rx: 18, fill: "#dccfb7" });
+        el(inner, "rect", { x: x, y: y, width: W, height: H, rx: 18, fill: "#ffffff" });
+        el(inner, "rect", { x: x + 24, y: y + 82, width: 190 - (i % 3) * 26, height: 15, rx: 7, fill: "#d5dbe2" });
+        el(inner, "rect", { x: x + 24, y: y + 112, width: 120 + (i % 2) * 44, height: 15, rx: 7, fill: "#d5dbe2" });
+        if (t.badge) {
+          el(inner, "circle", { cx: x + W - 44, cy: y + 44, r: 24, fill: t.badge === "$" ? "#f6b62b" : "#9fb0c3" });
+          el(inner, "text", { x: x + W - 44, y: y + 56, "font-size": 34, "font-weight": 700, fill: "#1d2733", "text-anchor": "middle", "data-layout-ignore": "" }, t.badge);
+        }
+        var c = { t: t, x: x, y: y, pop: mover(g, cx, cy, t.late ? { s: 0, o: 0 } : {}), pulse: mover(inner, cx, cy) };
+        if (t.sha) {
+          var dn = el(inner, "g", {});
+          el(dn, "rect", { x: x, y: y, width: W, height: H, rx: 18, fill: "#23875a" });
+          el(dn, "rect", { x: x + 24, y: y + 82, width: 190 - (i % 3) * 26, height: 15, rx: 7, fill: "#7cc7a3" });
+          el(dn, "rect", { x: x + 24, y: y + 112, width: 120 + (i % 2) * 44, height: 15, rx: 7, fill: "#7cc7a3" });
+          c.done = OB.state({ o: 0 }, function (v) {
+            dn.setAttribute("opacity", v.o);
+            if (c.idText) c.idText.setAttribute("fill", v.o > 0.5 ? "#ffffff" : "#1d2733");
+          });
+          c.idText = el(inner, "text", { class: "mono", x: x + 24, y: y + 52, "font-size": 36, "font-weight": 600, fill: "#1d2733", "data-layout-ignore": "" }, t.id);
+          var ck = el(inner, "g", {});
+          el(ck, "path", { d: "M" + (x + W - 96) + "," + (y + 96) + " l26,28 l48,-62", fill: "none", stroke: "#ffffff", "stroke-width": 17, "stroke-linecap": "round", "stroke-linejoin": "round" });
+          c.check = mover(ck, x + W - 62, y + 100, { s: 0, o: 0 });
+          /* the receipt: a tag with the short id of the commit that did it */
+          var hx = x + W - 86, hy = y + H - 8, tg = el(g, "g", {});
+          el(tg, "path", { d: "M" + hx + "," + hy + " v16", stroke: "#6b7c8f", "stroke-width": 5 });
+          el(tg, "rect", { x: hx - 76, y: hy + 14, width: 152, height: 40, rx: 9, fill: "#f6b62b" });
+          el(tg, "circle", { cx: hx - 58, cy: hy + 34, r: 7, fill: "#f8f2e6" });
+          el(tg, "text", { class: "mono", x: hx + 12, y: hy + 43, "font-size": 24, "font-weight": 600, fill: "#1d2733", "text-anchor": "middle", "data-layout-ignore": "" }, t.sha);
+          c.tag = mover(tg, hx, hy, { r: -80, o: 0 });
+        }
+        if (!t.sha) el(inner, "text", { class: "mono", x: x + 24, y: y + 52, "font-size": 36, "font-weight": 600, fill: "#1d2733", "data-layout-ignore": "" }, t.id);
+        if (t.badge) {
+          /* the question: a blue note on the ticket, and its twin that goes to the tray */
+          var nx = (t.side < 0 ? x + W - 84 : x + 84), ny = y + 116, q = t.badge + "?";
+          [["note", $("f-cards")], ["twin", $("f-twins")]].forEach(function (pair) {
+            var n = el(pair[1], "g", {});
+            el(n, "rect", { x: nx - 46, y: ny - 46, width: 92, height: 92, rx: 8, fill: "#1d5fc4" });
+            el(n, "rect", { x: nx - 46, y: ny - 46, width: 92, height: 18, rx: 8, fill: "#174c9c" });
+            el(n, "text", { x: nx, y: ny + 28, "font-size": 52, "font-weight": 700, fill: "#ffffff", "text-anchor": "middle" }, q);
+            c[pair[0]] = mover(n, nx, ny, { s: 0, o: 0, r: t.side * 5 });
+          });
+          c.nx = nx; c.ny = ny;
+        }
+        card[t.id] = c;
+      });
+      function flip(id, t) {
+        var c = card[id];
+        c.done.to(tl, t, 0.07, { o: 1 }, "none");
+        c.pulse.to(tl, t, 0.07, { s: 1.09 }, "power2.out");
+        c.pulse.to(tl, t + 0.07, 0.3, { s: 1 }, "back.out(2.5)");
+        c.check.to(tl, t + 0.03, 0.24, { s: 1, o: 1 }, "back.out(3)");
+        c.tag.to(tl, t + 0.14, 0.08, { o: 1 }, "none");
+        c.tag.to(tl, t + 0.14, 0.7, { r: 0 }, "elastic.out(1,0.4)");
+      }
+      function pin(id, t) { card[id].pop.to(tl, t, 0.28, { s: 1, o: 1 }, "back.out(2.2)"); }
+
+      /* ---------- small props ---------- */
+      for (var i = 0; i < 12; i++) el($("f-ticks"), "line", { x1: 0, y1: -76, x2: 0, y2: i % 3 ? -70 : -62, transform: "rotate(" + i * 30 + ")" });
+      var clock = OB.state({ m: 222, h: 318.5 }, function (v) {
+        $("f-min").setAttribute("transform", "rotate(" + v.m + ")");
+        $("f-hour").setAttribute("transform", "rotate(" + v.h + ")");
+      });
+      var mins = mover($("f-mins"), 470, 250, { o: 0, s: 0.6 });
+      var glint = mover($("f-glint"), 0, 0, { x: 2616, y: 322, s: 0, o: 0 });
+      var lock = mover($("f-lock"), 1796, 92, { o: 0 });
+      var click = mover($("f-click"), 1830, 92, { o: 0, s: 0.4 });
+      var merge = mover($("f-merge"), 546, 1214);
+      var deskmug = mover($("f-deskmug"), 806, 1230);
+      var tick1 = mover($("f-tick1"), 0, 0, { x: 930, y: 1150, o: 0, s: 0.4 });
+      var tick2 = mover($("f-tick2"), 0, 0, { x: 546, y: 1180, o: 0, s: 0.4 });
+
+      /* ---------- speech ---------- */
+      /* a bubble with a short tail that leans toward the speaker at tx; it pops from the tail tip */
+      function bubble(text, cx, cy, tx, size, fill, ink, hidden) {
+        var g = el($("f-bubbles"), "g", {}), w = text.length * size * 0.56 + size * 1.5, h = size * 1.9;
+        var px = cx + Math.max(-w / 2 + 60, Math.min(w / 2 - 60, (tx - cx) * 0.35)), tipx = px + (tx > cx ? 22 : -22), tipy = cy + h / 2 + 36;
+        el(g, "path", { d: "M" + (px - 24) + "," + (cy + h / 2 - 8) + " L" + tipx + "," + tipy + " L" + (px + 24) + "," + (cy + h / 2 - 8) + " Z", fill: fill });
+        el(g, "rect", { x: cx - w / 2, y: cy - h / 2, width: w, height: h, rx: h / 2, fill: fill });
+        el(g, "text", { x: cx, y: cy + size * 0.35, "font-size": size, "font-weight": 600, fill: ink, "text-anchor": "middle" }, text);
+        return mover(g, tipx, tipy, hidden ? { s: 0, o: 0 } : {});
+      }
+      var WH = "#ffffff", NV = "#1d2733";
+      var b1 = bubble("Can I...?", 1150, 890, 1020, 52, WH, NV);
+      var b2 = bubble("Should I...?", 930, 780, 1020, 52, WH, NV);
+      var b3 = bubble("Proceed?", 1340, 790, 1020, 52, WH, NV, 1);
+      var b4 = bubble("Can I...?", 566, 846, 1020, 52, WH, NV, 1);
+      var b5 = bubble("Should I...?", 1420, 1000, 1020, 52, WH, NV, 1);
+      var b6 = bubble("On belay?", 1190, 880, 1040, 42, WH, NV, 1);
+      var b7 = bubble("Belay on.", 640, 846, 690, 42, "#1d5fc4", WH, 1);
+      function say(b, t) { b.to(tl, t, 0.26, { s: 1, o: 1 }, "back.out(2.4)"); }
+      function hush(b, t) { b.to(tl, t, 0.14, { s: 0, o: 0 }, "power3.in"); }
+
+      /* ---------- the cast, and the rope between them and the box ---------- */
+      var K, D, rope, ready = false;
+      function drawRope() {
+        if (!ready) return;
+        var r = rope.live, k = K.live, d = D.live, mode = Math.round(r.mode), ax, ay;
+        if (mode === 0) { ax = r.ex; ay = r.ey; }
+        else if (mode === 1) {
+          var L = (128 * d.lenR + 44) * d.s, a = d.aR * Math.PI / 180;
+          ax = d.x + 80 * d.s + Math.sin(a) * L; ay = d.y - d.bob - 372 * d.s + Math.cos(a) * L;
+        } else {
+          /* behind the back while it climbs; at the front loop when its weight is on the rope */
+          var front = r.front > 0.5, v = (front ? -40 : -120) * k.sy + 110, q = k.rot * Math.PI / 180;
+          ax = k.x + k.s * (-Math.sin(q) * v); ay = k.y + k.s * (Math.cos(q) * v - 110);
+        }
+        var path = OB.ropePath(ax, ay, 1710, 152, r.sag), inFront = mode === 2 && r.front > 0.5;
+        $("f-rope-a").setAttribute("d", path);
+        $("f-rope-b").setAttribute("d", path);
+        $("f-rope").setAttribute("opacity", inFront ? 0 : 1);
+        $("f-rope-c").setAttribute("d", path);
+        $("f-rope-d").setAttribute("d", path);
+        $("f-rope2").setAttribute("opacity", inFront ? 1 : 0);
+        $("f-biner2").setAttribute("transform", "translate(" + ax + "," + ay + ") rotate(" + (Math.atan2(152 - ay, 1710 - ax) * 180 / Math.PI + 90) + ") translate(0,-14)");
+        $("f-biner").setAttribute("transform", "translate(" + ax + "," + (ay + 10) + ")");
+        $("f-biner").setAttribute("opacity", mode === 2 ? 0 : 1);
+      }
+      rope = OB.state({ mode: 0, ex: 1710, ey: 1190, sag: 0, front: 0 }, drawRope);
+      K = OB.agent($("f-crimp"), drawRope);
+      D = OB.dev($("f-dev"), drawRope);
+      ready = true;
+      function k(at, dur, vals, ease) { K.to(tl, at, dur, vals, ease); }
+      function d(at, dur, vals, ease) { D.to(tl, at, dur, vals, ease); }
+
+      /* ---------- moves ---------- */
+      function stamp(t, side, id) {
+        var A = side < 0 ? "aL" : "aR", L = side < 0 ? "lenL" : "lenR", v;
+        v = { x: CX - side * 16, rot: -side * 5, px: side * 9, py: 0 }; v[A] = 58; v[L] = 0.75; k(t, 0.2, v, "power2.out");
+        v = { x: CX + side * 58, rot: side * 9, sx: 1.06, sy: 0.96 }; v[A] = 93; v[L] = 1.55; k(t + 0.2, 0.1, v, "power4.in");
+        flip(id, t + 0.3);
+        k(t + 0.3, 0.12, { sx: 1, sy: 1 }, "power2.out");
+        v = { x: CX, rot: 0, px: 0 }; v[A] = 105; v[L] = 1; k(t + 0.42, 0.28, v, "back.out(1.6)");
+        return t + 0.7;
+      }
+      function climb(t, toY) {
+        k(t, 0.14, { aR: 168, lenR: 1.35, legL: 24, legR: -4, rot: -4, py: -9 }, "power2.out");
+        k(t + 0.14, 0.36, { y: toY }, "power2.inOut");
+        k(t + 0.14, 0.18, { aL: 165, lenL: 1.3, aR: 95, lenR: 1, rot: 4, legL: -4, legR: 24 }, "power2.inOut");
+        k(t + 0.32, 0.18, { aL: 105, lenL: 1, aR: 105, rot: 0, legL: 14, legR: 14, py: 0 }, "power2.out");
+        return t + 0.5;
+      }
+      function question(t, side, id, hold, flight) {
+        var A = side < 0 ? "aL" : "aR", L = side < 0 ? "lenL" : "lenR", c = card[id], v;
+        k(t, 0.18, { px: side * 10, py: 0 }, "power2.out");
+        v = { x: CX + side * 22 }; v[A] = 96; v[L] = 1.25; k(t + 0.18, 0.2, v, "power2.out");
+        v = { x: CX, tilt: -side * 9, px: -side * 6, py: -10, lidU: 0.22 }; v[A] = -38; v[L] = 0.62; k(t + 0.45, 0.22, v, "power2.inOut");
+        var t2 = t + 0.67 + hold;
+        v = { tilt: 0, px: side * 9, py: 0, lidU: 0 }; v[A] = 58; v[L] = 0.8; k(t2, 0.14, v, "power2.out");
+        v = { x: CX + side * 58, rot: side * 9 }; v[A] = 93; v[L] = 1.55; k(t2 + 0.14, 0.1, v, "power4.in");
+        var hit = t2 + 0.24;
+        c.note.to(tl, hit, 0.18, { s: 1, o: 1 }, "back.out(2.6)");
+        c.pulse.to(tl, hit, 0.07, { s: 1.06 }, "power2.out");
+        c.pulse.to(tl, hit + 0.07, 0.28, { s: 1 }, "back.out(2.5)");
+        v = { x: CX, rot: 0, px: 0 }; v[A] = 105; v[L] = 1; k(hit + 0.1, 0.26, v, "back.out(1.6)");
+        flight(c, hit + 0.06);
+        return hit + 0.36;
+      }
+      /* the twin flutters to the tray on the desk; its last frame sits in the tray */
+      function toTray(slot) {
+        return function (c, t) {
+          var tx = 868 + slot * 46 - c.nx, ty = 1188 - c.ny, dur = slot ? 1.5 : 1.05, w = dur / 4;
+          c.twin.to(tl, t, 0.05, { s: 1, o: 1 }, "none");
+          c.twin.to(tl, t + 0.05, dur, { x: tx }, "power1.inOut");
+          c.twin.to(tl, t + 0.05, dur * 0.3, { y: -130 * (slot ? 0.4 : 1) }, "sine.out");
+          c.twin.to(tl, t + 0.05 + dur * 0.3, dur * 0.7, { y: ty }, "sine.in");
+          c.twin.to(tl, t + 0.05, w, { r: 26 }, "sine.inOut");
+          c.twin.to(tl, t + 0.05 + w, w, { r: -22 }, "sine.inOut");
+          c.twin.to(tl, t + 0.05 + 2 * w, w, { r: 16 }, "sine.inOut");
+          c.twin.to(tl, t + 0.05 + 3 * w, w, { r: slot ? 7 : -6 }, "sine.inOut");
+          c.twin.to(tl, t + 0.1, dur - 0.05, { s: 0.42 }, "power1.in");
+        };
+      }
+      function hop(t) {
+        k(t - 0.12, 0.1, { sy: 0.88, sx: 1.08 }, "power2.out");
+        k(t - 0.02, 0.12, { y: 1204, sy: 1.08, sx: 0.95, aR: 166 }, "power2.out");
+        k(t + 0.1, 0.12, { y: 1230, sy: 0.92, sx: 1.05, aR: 150 }, "power2.in");
+        k(t + 0.22, 0.14, { sy: 1, sx: 1 }, "back.out(2)");
+      }
+      function walk(t, toX, steps, dur) {
+        var sd = dur / steps, i, s;
+        d(t, dur, { x: toX }, "none");
+        for (i = 0; i < steps; i++) {
+          s = i % 2 ? -1 : 1;
+          d(t + i * sd, sd, { legL: s * 21, legR: s * 21, aL: -s * 16 }, "sine.inOut");
+          d(t + i * sd, sd / 2, { bob: 11 }, "sine.out");
+          d(t + i * sd + sd / 2, sd / 2, { bob: 0 }, "sine.in");
+        }
+        d(t + dur, 0.16, { legL: 0, legR: 0, aL: 8 }, "power2.out");
+      }
+
+      /* =====================  0.0 - 3.4  the questions pile up  ===================== */
+      K.set({ x: 1020, y: 1230, aL: 20, aR: 150, lenR: 1.1, px: -9, py: -7 });
+      D.set({ x: 690, y: 1480, ey: 3, mood: -0.25 });
+      hop(0.45); say(b3, 0.45);
+      hop(0.95); say(b4, 0.95);
+      hop(1.44); say(b5, 1.44);
+      d(0.3, 0.2, { ex: 5, ey: -4 }, "power2.out");
+      d(1.0, 0.2, { ex: -5, ey: -5, brow: -4 }, "power2.out");
+      d(1.45, 0.15, { ex: 6, ey: 0, brow: -7, mood: -0.45 }, "power2.out");
+      [1.72, 1.94, 2.2].forEach(function (t) {
+        d(t, 0.05, { twitch: 1 }, "none");
+        d(t + 0.1, 0.05, { twitch: 0 }, "none");
+      });
+      d(2.5, 0.45, { lean: 4, head: 7, lid: 0.55, mood: -0.7, brow: 4, ex: 0, ey: 3 }, "power2.inOut");
+      d(3.02, 0.2, { ex: 8, ey: -2, lid: 0, head: 0, lean: 0, brow: 6, mood: 0.15 }, "power2.out");
+      [b1, b2, b3, b4, b5].forEach(function (b, n) { hush(b, 3.14 + n * 0.04); });
+
+      /* =====================  3.4 - 5.6  clip in  ===================== */
+      cut(cam, 3.4, CAM.clip);
+      cut(rope, 3.4, { mode: 1, sag: 170 });
+      cut(K, 3.4, { aL: 14, aR: 14, lenR: 1, px: -9, py: 6, y: 1230 });
+      cut(D, 3.4, { aR: 34, lenR: 1, ex: 7, ey: 5, mood: 0.3, brow: 0 });
+      d(3.45, 0.4, { aR: 71.5, lenR: 1.2 }, "power2.out");
+      cut(rope, 3.87, { mode: 2 });
+      tick1.to(tl, 3.87, 0.16, { o: 1, s: 1 }, "power3.out");
+      tick1.to(tl, 4.05, 0.22, { o: 0, s: 1.25 }, "power2.in");
+      k(3.87, 0.08, { sy: 0.93, sx: 1.05 }, "power2.out");
+      k(3.95, 0.16, { sy: 1, sx: 1 }, "back.out(2.5)");
+      d(4.02, 0.35, { aR: 8, lenR: 1, ex: 6, ey: 5, mood: 0.6 }, "power2.inOut");
+      k(4.08, 0.2, { px: -9, py: -8, aL: 44, aR: 44 }, "power2.out");
+      say(b6, 4.15);
+      say(b7, 4.72);
+      d(4.72, 0.14, { head: 5, mood: 1 }, "power2.out");
+      d(4.86, 0.2, { head: 0 }, "power2.inOut");
+      hush(b6, 5.2); hush(b7, 5.24);
+      k(5.2, 0.16, { sy: 0.8, sx: 1.14, aL: 30, aR: 30, px: 9, py: -4 }, "power2.out");
+      k(5.36, 0.24, { x: 1500, y: 960, sy: 1.16, sx: 0.9, rot: 14, aL: 150, aR: 150, legL: 20, legR: 20 }, "power2.out");
+
+      /* =====================  5.6 - 7.6  the dev walks off  ===================== */
+      cut(cam, 5.6, CAM.wide);
+      cut(rope, 5.6, { sag: 70 });
+      cut(K, 5.6, { x: 1570, y: 1160, rot: 8, px: 0, py: 4 });
+      k(5.601, 0.24, { x: CX, y: 1452, rot: 0, sy: 1.1, sx: 0.94 }, "power2.in");
+      k(5.85, 0.08, { sy: 0.76, sx: 1.18, aL: 40, aR: 40, legL: 0, legR: 0 }, "power2.out");
+      k(5.93, 0.22, { sy: 1, sx: 1, aL: 14, aR: 14, py: -9 }, "back.out(2.2)");
+      rope.to(tl, 5.85, 0.3, { sag: 26 }, "power2.out");
+      k(6.2, 0.18, { px: -11, py: 0, aL: 152, lenL: 1.1 }, "power2.out");
+      k(6.52, 0.2, { aL: 14, lenL: 1, px: 0, py: -9 }, "power2.inOut");
+      k(6.82, 0.12, { sy: 0.86, sx: 1.08 }, "power2.out");
+      k(6.94, 0.22, { y: rowY(0), sy: 1, sx: 1, aL: 105, aR: 105, legL: 14, legR: 14, py: 0 }, "power2.out");
+      cut(D, 5.6, { aR: 8, ex: 6, ey: 0, mood: 0.7, head: 0 });
+      d(5.75, 0.24, { aR: 19, lenR: 0.68 }, "power2.out");
+      cut(D, 6.0, { mug: 1, steam: 1 });
+      cut(deskmug, 6.0, { o: 0 });
+      d(6.02, 0.28, { aR: 36, lenR: 0.9 }, "power2.out");
+      d(6.3, 0.14, { ex: -7 }, "power2.out");
+      walk(6.45, -20, 6, 1.1);
+
+      /* =====================  7.6 - 14.6  the lower wall  ===================== */
+      cut(cam, 7.6, CAM.low);
+      var t = stamp(7.75, -1, "L-001");
+      t = question(t + 0.05, 1, "L-002", 0.55, toTray(0));
+      t = climb(t + 0.02, rowY(1));
+      t = stamp(t + 0.04, 1, "L-004");
+      k(t + 0.02, 0.16, { aR: 166, lenR: 1.4, py: -9, px: 6 }, "power2.out");
+      pin("L-006", t + 0.14);
+      k(t + 0.3, 0.16, { aR: 105, lenR: 1, py: 0, px: 0 }, "power2.inOut");
+      t = climb(t + 0.48, rowY(2));
+      t = stamp(t + 0.02, -1, "L-005");
+      t = stamp(t, 1, "L-006");
+      /* it throws up the tickets it found on the way */
+      k(t + 0.02, 0.12, { sy: 0.9, sx: 1.06, aL: 60, aR: 60 }, "power2.out");
+      k(t + 0.14, 0.14, { sy: 1.05, sx: 0.97, aL: 170, aR: 170, lenL: 1.3, lenR: 1.3, py: -10 }, "power3.out");
+      pin("L-007", t + 0.24); pin("L-008", t + 0.32); pin("L-009", t + 0.4);
+      k(t + 0.3, 0.2, { sy: 1, sx: 1 }, "power2.out");
+      k(t + 0.5, 0.2, { aL: 105, aR: 105, lenL: 1, lenR: 1, py: 0 }, "power2.inOut");
+      cam.to(tl, t + 0.08, 0.56, CAM.up, "power2.inOut");
+      var UP = t + 0.7;
+
+      /* =====================  the upper wall: this stretch is the GIF  ===================== */
+      t = climb(UP, rowY(3));
+      t = stamp(t, -1, "L-007");
+      t = stamp(t, 1, "L-008");
+      t = climb(t, 420);
+      t = question(t, -1, "L-009", 0.25, toTray(1));
+      /* it sees the button */
+      k(t, 0.18, { px: 12, py: -2, pup: 1.3, lamp: 1, tilt: 6 }, "power2.out");
+      glint.to(tl, t + 0.1, 0.16, { s: 1, o: 1 }, "back.out(3)");
+      glint.to(tl, t + 0.1, 0.5, { r: 90 }, "none");
+      glint.to(tl, t + 0.34, 0.26, { s: 0, o: 0 }, "power2.in");
+      k(t + 0.2, 0.1, { sy: 1.06, sx: 0.96 }, "power2.out");
+      k(t + 0.3, 0.14, { sy: 1, sx: 1 }, "back.out(3)");
+      /* anticipation, then the leap */
+      var g0 = t + 0.6;
+      k(g0, 0.4, { x: 1672, rot: -16, sy: 0.84, sx: 1.12, aL: 122, aR: 40, lenR: 0.8, legL: 30, legR: -10, tilt: 0 }, "power2.out");
+      k(g0 + 0.4, 0.24, { x: 2226, y: 470, rot: 24, sx: 1.22, sy: 0.86, aL: 55, lenL: 1.1, aR: 96, lenR: 1.7, legL: 38, legR: 42 }, "power3.in");
+      rope.to(tl, g0 + 0.4, 0.24, { sag: 0 }, "power2.in");
+      cut(rope, g0 + 0.5, { front: 1 });
+      /* the rope goes taut an inch short */
+      var c0 = g0 + 0.64;
+      lock.to(tl, c0, 0.05, { o: 1 }, "none");
+      click.to(tl, c0, 0.14, { o: 1, s: 1 }, "back.out(3)");
+      click.to(tl, c0 + 0.9, 0.2, { o: 0 }, "power2.in");
+      k(c0, 0.1, { rot: 2, sx: 0.92, sy: 1.1, lenR: 1.4, x: 2208 }, "power2.out");
+      k(c0 + 0.1, 0.14, { rot: 20, sx: 1.03, sy: 0.98, x: 2226 }, "sine.inOut");
+      k(c0 + 0.24, 0.16, { rot: 9, sx: 1, sy: 1 }, "sine.inOut");
+      k(c0 + 0.4, 0.2, { rot: 14 }, "sine.inOut");
+      /* arms still going */
+      var w0 = c0 + 0.1, R = [150, 52, 140, 60, 132, 70, 122, 95], Lw = [20, 150, 30, 140, 44, 130, 60, 120];
+      R.forEach(function (a, n) {
+        k(w0 + n * 0.15, 0.15, { aR: a, aL: Lw[n], legL: n % 2 ? 34 : 8, legR: n % 2 ? 6 : 36 }, "sine.inOut");
+      });
+      k(w0 + 0.15, 0.3, { lenR: 1.45 }, "sine.inOut");
+      /* freeze: the camera punches in and nothing moves */
+      var f0 = w0 + 1.2;
+      cut(cam, f0, CAM.gag);
+      k(f0 + 0.08, 0.14, { sweat: 1 }, "power2.out");
+      /* the slow look to camera */
+      var s0 = f0 + 0.62;
+      k(s0, 0.7, { px: -3, py: 3, lidU: 0.3, lidTilt: -16, pup: 1, tilt: 4, lamp: 0 }, "power1.inOut");
+      k(s0 + 0.3, 0.3, { blush: 1, mouth: 1, wob: 1 }, "power1.out");
+      k(s0 + 0.72, 0.26, { aL: 150, lenL: 1.1, legL: 12, legR: 12 }, "power2.inOut");
+      k(s0 + 0.98, 0.2, { thumbL: 1 }, "back.out(3)");
+      /* back to the wall */
+      var r0 = s0 + 2.0;
+      cut(cam, r0, CAM.up);
+      k(r0, 0.15, { thumbL: 0, mouth: 0, wob: 0, blush: 0, sweat: 0, lidU: 0, lidTilt: 0, tilt: 0, aL: 120, aR: 62, lenR: 1, px: 0, py: 0 }, "power2.out");
+      cut(rope, r0 + 0.5, { front: 0 });
+      lock.to(tl, r0 + 0.15, 0.1, { o: 0 }, "none");
+      k(r0 + 0.15, 0.5, { x: CX }, "power2.inOut");
+      k(r0 + 0.15, 0.25, { y: 520, rot: -14 }, "sine.in");
+      k(r0 + 0.4, 0.25, { y: 420 }, "sine.out");
+      k(r0 + 0.4, 0.3, { rot: 0 }, "back.out(2)");
+      k(r0 + 0.56, 0.2, { aL: 105, aR: 105, lenL: 1, legL: 14, legR: 14 }, "power2.out");
+      rope.to(tl, r0 + 0.45, 0.3, { sag: 24 }, "power2.out");
+      k(r0 + 0.8, 0.15, { aR: 150, lenR: 1.3, px: 8 }, "power2.out");
+      pin("L-010", r0 + 0.9);
+      k(r0 + 1.06, 0.18, { aR: 105, lenR: 1, px: 0 }, "power2.inOut");
+      var CLOCK = r0 + 1.35;
+
+      /* =====================  19 minutes  ===================== */
+      cut(cam, CLOCK, CAM.clock);
+      clock.to(tl, CLOCK + 0.25, 0.8, { m: 336, h: 328 }, "power2.inOut");
+      mins.to(tl, CLOCK + 0.45, 0.3, { o: 1, s: 1 }, "back.out(2)");
+      var BACK = CLOCK + 1.5;
+
+      /* =====================  the dev comes back  ===================== */
+      cut(cam, BACK, CAM.wide);
+      cut(mins, BACK, { o: 0 });
+      cut(K, BACK, { px: -10, py: 6 });
+      cut(D, BACK, { ex: 7, mood: 0.6, aR: 36, lenR: 0.9 });
+      walk(BACK, 690, 6, 1.1);
+      d(BACK + 1.14, 0.25, { head: -8, ex: 6, ey: -5 }, "power2.out");
+      d(BACK + 1.4, 0.2, { mood: 1, brow: 7 }, "power2.out");
+      [0, 1, 2, 3, 4, 5].forEach(function (n) {
+        k(BACK + 1.25 + n * 0.19, 0.19, { aL: n % 2 ? 140 : 168, lenL: 1.2 }, "sine.inOut");
+      });
+      var figs = BACK + 1.5;
+      [["f-fig1", 0], ["f-fig2", 0.36], ["f-fig3", 0.72], ["f-fig5", 1.1]].forEach(function (f) {
+        tl.fromTo("#" + f[0], { opacity: 0, x: -26 }, { opacity: 1, x: 0, duration: 0.3, ease: "power3.out" }, figs + f[1]);
+      });
+      TICKETS.forEach(function (tk, n) {
+        if (!tk.sha) return;
+        card[tk.id].pulse.to(tl, figs + 0.36 + n * 0.03, 0.1, { s: 1.07 }, "power2.out");
+        card[tk.id].pulse.to(tl, figs + 0.46 + n * 0.03, 0.3, { s: 1 }, "back.out(2.5)");
+      });
+      ["L-002", "L-009"].forEach(function (id, n) {
+        var c = card[id], y = 1188 - c.ny;
+        c.twin.to(tl, figs + 0.72 + n * 0.08, 0.12, { y: y - 26 }, "power2.out");
+        c.twin.to(tl, figs + 0.84 + n * 0.08, 0.22, { y: y }, "bounce.out");
+      });
+      /* the one button that is the dev's */
+      var m0 = figs + 1.75;
+      d(m0, 0.22, { aL: 40, lenL: 0.4, ex: -3, ey: 5, head: 0 }, "power2.out");
+      d(m0 + 0.22, 0.09, { lenL: 0.68 }, "power4.in");
+      merge.to(tl, m0 + 0.29, 0.06, { sy: 0.5 }, "power2.out");
+      merge.to(tl, m0 + 0.35, 0.4, { sy: 1 }, "elastic.out(1,0.4)");
+      tick2.to(tl, m0 + 0.3, 0.16, { o: 1, s: 1 }, "power3.out");
+      tick2.to(tl, m0 + 0.5, 0.22, { o: 0, s: 1.3 }, "power2.in");
+      tl.fromTo("#f-fig4", { opacity: 0, x: -26 }, { opacity: 1, x: 0, duration: 0.3, ease: "power3.out" }, m0 + 0.34);
+      k(m0 + 0.4, 0.26, Object.assign({}, P.cheer, { px: -8, py: 6 }), "back.out(2)");
+      d(m0 + 0.5, 0.3, { aL: 8, lenL: 1, ex: 6, ey: -5, head: -6 }, "power2.inOut");
+      d(m0 + 1.0, 0.35, { aR: -139, lenR: 0.64, lid: 0.7, head: -3 }, "power2.inOut");
+      var END = m0 + 2.1;
+
+      /* ---------- life: breath and blinks on their own channels ---------- */
+      var n, tt;
+      for (n = 0, tt = 0; tt < END - 1; tt += 1.05, n++) {
+        if (tt + 1.05 > f0 - 0.1 && tt < s0 + 0.1) continue;
+        k(tt, 1.05, { breath: n % 2 ? 0 : 1 }, "sine.inOut");
+      }
+      [0.82, 2.7, 4.5, 6.6, 8.2, 11.4, 13.6, UP + 1.1, UP + 3.3, s0 + 1.45, r0 + 1.2, BACK + 0.6, BACK + 2.6, END - 0.6].forEach(function (b) {
+        k(b, 0.06, { blink: 1 }, "power1.in");
+        k(b + 0.06, 0.09, { blink: 0 }, "power1.out");
+      });
+      [0.6, 3.05, 4.4, 6.1, BACK + 0.5, BACK + 2.2].forEach(function (b) {
+        d(b, 0.06, { blink: 1 }, "power1.in");
+        d(b + 0.06, 0.09, { blink: 0 }, "power1.out");
+      });
+
+      window.OB.marks = { up: UP, gag: g0, catch: c0, freeze: f0, turn: s0, back: r0, clock: CLOCK, ret: BACK, figs: figs, merge: m0, end: END };
+      tl.set({}, {}, 32);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["film"] = tl;
+    })();
+  </script>
+</template>

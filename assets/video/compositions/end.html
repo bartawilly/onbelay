@@ -1,0 +1,86 @@
+<template>
+  <style>
+    #end { position: absolute; inset: 0; overflow: hidden; background: #efe6d6; font-family: "Outfit", sans-serif; color: #1d2733; }
+    #e-mark { position: absolute; left: 150px; top: 96px; width: 735px; height: 246px; }
+    #e-tag { position: absolute; left: 160px; top: 398px; }
+    #e-tag .e-row { overflow: hidden; height: 132px; }
+    #e-tag .e-in { font-size: 118px; line-height: 132px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+    #e-pill { position: absolute; left: 160px; top: 712px; padding: 20px 34px 22px; border-radius: 22px; background: #1d2733; color: #f7f3ea;
+      font-family: "IBM Plex Mono", monospace; font-size: 40px; line-height: 48px; font-weight: 500; white-space: nowrap; }
+    #e-tested { position: absolute; left: 164px; top: 846px; font-size: 34px; line-height: 42px; font-weight: 400; color: #45566a; white-space: nowrap; }
+    #e-small { position: absolute; left: 164px; top: 936px; width: 1100px; font-size: 34px; line-height: 44px; font-weight: 400; color: #5b6b7d; }
+    #e-svg { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+  </style>
+  <div id="end" data-composition-id="end" data-width="1920" data-height="1080">
+    <svg id="e-svg" viewBox="0 0 1920 1080">
+      <path id="e-rope-a" fill="none" stroke="#e6a100" stroke-width="16" stroke-linecap="round" />
+      <path id="e-rope-b" fill="none" stroke="#1d5fc4" stroke-width="16" stroke-dasharray="4 22" />
+      <g id="e-crimp"></g>
+    </svg>
+    <svg id="e-mark" viewBox="0 0 490 164" fill="none" stroke="#1d2733" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+      <g id="e-letters">
+        <circle class="e-l" pathLength="1" cx="40" cy="90" r="30" />
+        <path class="e-l" pathLength="1" d="M88 120V60M88 85a25 25 0 0 1 50 0v35" />
+        <path class="e-l" pathLength="1" d="M160 24v96" />
+        <circle class="e-l" pathLength="1" cx="190" cy="90" r="30" />
+        <path class="e-l" pathLength="1" d="M234 90h60a30 30 0 1 0-8.8 21.2" />
+        <circle class="e-l" pathLength="1" cx="372" cy="90" r="30" />
+        <path class="e-l" pathLength="1" d="M402 60v60" />
+        <path class="e-l" pathLength="1" d="M424 60v35a25 25 0 0 0 50 0M474 60v65a25 25 0 0 1-25 25h-13" />
+      </g>
+      <g id="e-l-rope">
+        <path d="M319 22v98" stroke="#e6a100" />
+        <path d="M319 30v84" stroke="#1d5fc4" stroke-dasharray="2.5 10.5" stroke-linecap="butt" />
+      </g>
+      <circle id="e-ring" cx="319" cy="12" r="7" stroke="#6b7c8f" stroke-width="4" />
+    </svg>
+    <div id="e-tag">
+      <div class="e-row"><div class="e-in" id="e-t1">Walk away.</div></div>
+      <div class="e-row"><div class="e-in" id="e-t2">It's on belay.</div></div>
+    </div>
+    <div id="e-pill">/plugin marketplace add bartawilly/onbelay</div>
+    <div id="e-tested">Runs unattended on Claude Code &middot; skills install on Codex CLI</div>
+    <div id="e-small">Figures from one real session. The stop at PROD is from the test suite.</div>
+  </div>
+  <script>
+    (function () {
+      var OB = window.OB, P = OB.POSE, $ = function (id) { return document.getElementById(id); };
+      var tl = gsap.timeline({ paused: true });
+      var K = OB.agent($("e-crimp"), function (v) {
+        var q = v.rot * Math.PI / 180, vv = (-120 * v.sy + 110), ax = v.x + v.s * (-Math.sin(q) * vv), ay = v.y + v.s * (Math.cos(q) * vv - 110);
+        var d = "M" + ax + "," + ay + " L1500,-40";
+        $("e-rope-a").setAttribute("d", d); $("e-rope-b").setAttribute("d", d);
+      });
+      function k(at, dur, vals, ease) { K.to(tl, at, dur, vals, ease); }
+      K.set(Object.assign({}, P.hang, { x: 1500, y: -300, s: 2.1, aL: 30, aR: 30, legL: 10, legR: 10, px: -9, py: 3 }));
+      /* Crimp comes down the rope, the mark draws, the words land and stay */
+      k(0.1, 0.7, { y: 760 }, "power3.out");
+      k(0.1, 0.5, { sy: 1.1, sx: 0.94 }, "power2.out");
+      k(0.6, 0.3, { sy: 1, sx: 1 }, "back.out(3)");
+      k(0.8, 0.5, { rot: 5 }, "sine.inOut");
+      k(1.3, 0.9, { rot: -4 }, "sine.inOut");
+      k(2.2, 0.9, { rot: 3 }, "sine.inOut");
+      k(3.1, 0.9, { rot: -2 }, "sine.inOut");
+      k(4.0, 0.9, { rot: 1.5 }, "sine.inOut");
+      k(1.5, 0.25, { aL: 160, lenL: 1.2, mouth: 1 }, "back.out(2)");
+      [0, 1, 2, 3, 4, 5, 6, 7].forEach(function (n) { k(1.75 + n * 0.2, 0.2, { aL: n % 2 ? 166 : 138 }, "sine.inOut"); });
+      k(3.4, 0.3, { aL: 150 }, "sine.inOut");
+      k(4.2, 0.4, { aL: 105, lenL: 1 }, "power2.inOut");
+      k(4.4, 0.06, { blink: 1 }, "power1.in"); k(4.46, 0.09, { blink: 0 }, "power1.out");
+      [1.2, 3.0].forEach(function (b) { k(b, 0.06, { blink: 1 }, "power1.in"); k(b + 0.06, 0.09, { blink: 0 }, "power1.out"); });
+      [0, 1, 2, 3, 4].forEach(function (n) { k(0.2 + n * 1.05, 1.05, { breath: n % 2 ? 0 : 1 }, "sine.inOut"); });
+
+      tl.fromTo("#e-l-rope", { scaleY: 0, transformOrigin: "50% 0%" }, { scaleY: 1, duration: 0.45, ease: "power3.out" }, 0.15);
+      tl.fromTo("#e-ring", { scale: 0, transformOrigin: "50% 50%" }, { scale: 1, duration: 0.3, ease: "back.out(3)" }, 0.1);
+      tl.fromTo(".e-l", { strokeDasharray: "1 1", strokeDashoffset: 1, opacity: 0 }, { strokeDashoffset: 0, opacity: 1, duration: 0.55, ease: "power2.inOut", stagger: { each: 0.05, from: 4 } }, 0.3);
+      tl.fromTo("#e-t1", { yPercent: 105 }, { yPercent: 0, duration: 0.5, ease: "expo.out" }, 0.75);
+      tl.fromTo("#e-t2", { yPercent: 105 }, { yPercent: 0, duration: 0.5, ease: "expo.out" }, 1.05);
+      tl.fromTo("#e-pill", { opacity: 0, scale: 0.94, transformOrigin: "0% 50%" }, { opacity: 1, scale: 1, duration: 0.35, ease: "back.out(2)" }, 1.55);
+      tl.fromTo("#e-tested", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, 1.85);
+      tl.fromTo("#e-small", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, 1.1);
+      tl.set({}, {}, 5.5);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["end"] = tl;
+    })();
+  </script>
+</template>

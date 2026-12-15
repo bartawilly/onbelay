@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <!-- render.sh stages this page as index.html beside a copy of assets/, so this path resolves there -->
+    <script src="assets/rig.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: #efe6d6; }
+      #root { position: relative; width: 1920px; height: 1080px; font-family: "Outfit", sans-serif; }
+      svg { position: absolute; inset: 0; }
+      .h { font-family: "Outfit", sans-serif; font-weight: 700; font-size: 60px; fill: #1d2733; }
+      .s { font-family: "Outfit", sans-serif; font-weight: 400; font-size: 30px; fill: #6b7c8f; }
+      .l { font-family: "Outfit", sans-serif; font-weight: 600; font-size: 28px; fill: #1d2733; text-anchor: middle; }
+      .m { font-family: "IBM Plex Mono", monospace; font-weight: 500; font-size: 22px; fill: #6b7c8f; text-anchor: middle; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="1" data-width="1920" data-height="1080">
+      <svg id="sheet" viewBox="0 0 1920 1080" width="1920" height="1080">
+        <text class="h" x="96" y="96">Crimp</text>
+        <text class="s" x="290" y="94">the agent on the rope: a navy pebble under a helmet that is too big for it</text>
+        <text class="h" x="96" y="598">The dev</text>
+        <text class="s" x="330" y="596">blue hoodie, a mug, limited patience for questions</text>
+        <line x1="96" y1="446" x2="1824" y2="446" stroke="#e0d4bd" stroke-width="4" />
+        <line x1="96" y1="1006" x2="1464" y2="1006" stroke="#e0d4bd" stroke-width="4" />
+        <g id="row1"></g>
+        <g id="row2"></g>
+        <g id="chips"></g>
+      </svg>
+    </div>
+    <script>
+      (function () {
+        var NS = "http://www.w3.org/2000/svg", P = OB.POSE;
+        function add(parent, tag, attrs, text) {
+          var e = document.createElementNS(NS, tag);
+          for (var k in attrs) e.setAttribute(k, attrs[k]);
+          if (text) e.textContent = text;
+          parent.appendChild(e);
+          return e;
+        }
+        var crimp = [
+          ["idle", P.idle],
+          ["climb", Object.assign({}, P.hang, P.reachUp, { py: -9 })],
+          ["think", Object.assign({}, P.hang, P.think)],
+          ["lunge", Object.assign({}, P.lunge, { lamp: 1, lenR: 1.1 })],
+          ["caught", Object.assign({}, P.dangle, P.sheepish)],
+          ["cheer", P.cheer]
+        ];
+        var row1 = document.getElementById("row1");
+        crimp.forEach(function (c, i) {
+          var g = add(row1, "g", {}), x = 240 + i * 290;
+          OB.agent(g).set(Object.assign({ x: x, y: 438, s: 0.84 }, c[1]));
+          add(row1, "text", { class: "l", x: x, y: 492 }, c[0]);
+        });
+        var dev = [
+          ["at the desk", P.dNeutral],
+          ["eye twitch", Object.assign({}, P.dNeutral, P.dTwitch)],
+          ["sigh", Object.assign({}, P.dNeutral, P.dSigh)],
+          ["coffee", Object.assign({}, P.dNeutral, P.dSip)],
+          ["walking off", Object.assign({}, P.dNeutral, { legL: 20, legR: 20, aL: -18, aR: 26, lean: -3, ex: -7, mug: 1, steam: 1, mood: 0.6, bob: 8 })],
+          ["back, pleased", Object.assign({}, P.dNeutral, P.dSmile, P.dLookUp, { aR: 30, mug: 1, steam: 1 })]
+        ];
+        var row2 = document.getElementById("row2");
+        dev.forEach(function (c, i) {
+          var g = add(row2, "g", {}), x = 220 + i * 240;
+          OB.dev(g).set(Object.assign({ x: x, y: 1000, s: 0.6 }, c[1]));
+          add(row2, "text", { class: "l", x: x, y: 1050 }, c[0]);
+        });
+        var chips = document.getElementById("chips"), C = OB.C;
+        [["wall", "#efe6d6"], ["Crimp", C.navy], ["rope", C.amber], ["yours", C.blue], ["done", C.green], ["PROD", C.red]].forEach(function (c, i) {
+          var x = 1530 + (i % 2) * 160, y = 640 + Math.floor(i / 2) * 140;
+          add(chips, "rect", { x: x, y: y, width: 124, height: 62, rx: 14, fill: c[1], stroke: "#1d2733", "stroke-width": i === 0 ? 2 : 0 });
+          add(chips, "text", { class: "m", x: x + 62, y: y + 88 }, c[0]);
+          add(chips, "text", { class: "m", x: x + 62, y: y + 112 }, c[1]);
+        });
+        window.__timelines = window.__timelines || {};
+        window.__timelines["main"] = gsap.timeline({ paused: true });
+      })();
+    </script>
+  </body>
+</html>
