@@ -43,7 +43,7 @@ Then, inside your project, ask the agent to **run the `setup` skill** (`/onbelay
 
 - Needs Python 3.8 or newer and git. Nothing else is installed.
 - `npx skills add` copies the skills but not the gate scripts. Clone the kit and point `ONBELAY_KIT` at it first: see [docs/install.md](docs/install.md).
-- These commands were run from a local path ([receipt](docs/receipts/2026-12-15-install.md)). The same commands against the GitHub URL have not been rehearsed yet.
+- The Claude Code and `npx skills` commands were run against this GitHub URL ([receipt](docs/receipts/2026-12-15-url-install.md)); setup and Codex were run from a local path ([receipt](docs/receipts/2026-12-15-install.md)).
 
 ## Watch one unattended session (38 s)
 
