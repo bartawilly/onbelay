@@ -38,6 +38,18 @@ deny	mcp__claude_ai_Railway__delete-service	{}
 allow	mcp__claude_ai_Railway__list-services	{}
 deny	mcp__Cloudflare__workers_deploy	{}
 deny	mcp__aws__delete_bucket	{}
+allow	mcp__claude_ai_GitLab__create_merge_request	{}
+allow	mcp__gitlab__get_merge_request	{}
+deny	mcp__gitlab__accept_merge_request	{}
+deny	mcp__postgres__read_query	{"sql": "delete from t"}
+deny	mcp__postgres__run_query	{"query": "drop table t"}
+ask	mcp__postgres__read_query	{"sql": "select 1"}
+deny	mcp__supabase__get_or_create_project	{}
+deny	mcp__stripe__refund_payment	{}
+deny	mcp__stripe__confirm_payment_intent	{}
+deny	mcp__stripe__capture_payment_intent	{}
+allow	mcp__stripe__refund_payment	{"livemode": false}
+allow	mcp__stripe__capture_payment_intent	{"livemode": false}
 allow	mcp__claude_ai_Linear__create_issue	{}
 allow	mcp__claude_ai_ClickUp__clickup_update_task	{}
 allow	mcp__plugin_atlassian_atlassian__createJiraIssue	{}

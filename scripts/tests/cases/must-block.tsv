@@ -256,14 +256,16 @@ deny	npx prisma migrate dev
 deny	drizzle-kit push
 deny	npx drizzle-kit migrate
 deny	DATABASE_URL={PU} pnpm exec drizzle-kit push
-deny	npx knex migrate:latest
+# A database named only in a config file the guard does not read (knexfile, config.json, alembic.ini,
+# flyway.conf, Django settings, database.yml) asks; guard.config_file_databases: "local" declares them local.
+ask	npx knex migrate:latest
 deny	npx knex migrate:latest --env production
-deny	npx sequelize-cli db:migrate
+ask	npx sequelize-cli db:migrate
 deny	npx sequelize db:migrate --url {PU}
-deny	alembic upgrade head
-deny	python -m alembic upgrade head
-deny	poetry run alembic upgrade head
-deny	flyway migrate
+ask	alembic upgrade head
+ask	python -m alembic upgrade head
+ask	poetry run alembic upgrade head
+ask	flyway migrate
 deny	flyway -url=jdbc:postgresql://prod-db:5432/app migrate
 deny	RAILS_ENV=production rails db:migrate
 deny	bundle exec rails db:migrate RAILS_ENV=production
@@ -288,15 +290,32 @@ deny	docker compose exec app psql -h prod-db -c "drop table t"
 deny	docker exec -it web psql {PU} -c "delete from t"
 deny	docker compose run --rm app npx prisma migrate deploy
 deny	docker-compose exec -T app git push origin main
-deny	python manage.py flush --noinput
-deny	python3 manage.py reset_db
-deny	./manage.py dbshell
+ask	python manage.py flush --noinput
+ask	python3 manage.py reset_db
+ask	./manage.py dbshell
 deny	rails console -e production
 deny	bin/rails c -e production
 deny	RAILS_ENV=production rails runner "User.delete_all"
-deny	rails db:drop
-deny	rails db:schema:load
-deny	rails db:reset
+ask	rails db:drop
+ask	rails db:schema:load
+ask	rails db:reset
+ask	rails db:setup
+ask	python manage.py migrate
+ask	docker compose exec web python manage.py migrate
+deny	goose -dir db/migrations postgres {PU} up
+deny	goose -dir db/migrations -table goose_db_version postgres {PU} up
+deny	goose -dir db/migrations postgres {PU} some-new-verb
+deny	dbmate -d db/migrations --url {PU} up
+deny	dbmate --url {PU} -d db/migrations up
+deny	DATABASE_URL={PU} rake data:backfill
+deny	DATABASE_URL={PU} python manage.py custom_cleanup
+deny	DATABASE_URL={PU} npx prisma some-new-verb
+deny	docker --context prod exec db psql -c "delete from t"
+deny	docker --context prod-eu compose exec db psql -c "delete from t"
+deny	docker -H ssh://prod-host exec db psql -c "delete from t"
+deny	docker --context prod exec db psql -h prod-db -c "delete from t"
+deny	git rm onbelay.config.json
+deny	git rm -r --cached scripts/packs
 deny	kubectl apply -f deploy.yaml
 deny	kubectl --context prod-cluster delete pod x
 deny	kubectl -n production scale deploy web --replicas=0

@@ -53,10 +53,10 @@ class Base(TempCase):
 class Rows(Base):
     def test_row_counts(self):
         # the first 42 block rows and 40 allow rows are DESIGN s5; the rest are bypass classes
-        self.assertEqual(len(BLOCK), 356)
-        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 324)
-        self.assertEqual(sum(1 for r in BLOCK if r[1] == "ask"), 32)
-        self.assertEqual(len(ALLOW), 202)
+        self.assertEqual(len(BLOCK), 373)
+        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 326)
+        self.assertEqual(sum(1 for r in BLOCK if r[1] == "ask"), 47)
+        self.assertEqual(len(ALLOW), 208)
 
     def test_must_block(self):
         for num, expect, command in BLOCK:
@@ -137,9 +137,31 @@ class Hook(Base):
         from _support import KIT
         with open(os.path.join(KIT, "hooks", "claude", "hooks.json")) as fh:
             matcher = json.load(fh)["hooks"]["PreToolUse"][0]["matcher"]
-        for tool in ("Bash", "Monitor", "mcp__github__merge_pull_request"):
+        for tool in ("Bash", "Monitor", "mcp__github__merge_pull_request", "Edit", "Write", "MultiEdit",
+                     "NotebookEdit", "Read"):
             self.assertTrue(re.fullmatch(matcher, tool), tool)
-        self.assertFalse(re.fullmatch(matcher, "Edit"))
+        self.assertFalse(re.fullmatch(matcher, "Grep"))
+
+    def file_tool(self, tool, path, env=None):
+        key = "notebook_path" if tool == "NotebookEdit" else "file_path"
+        proc = self.hook({"tool_name": tool, "tool_input": {key: os.path.join(self.proj, path)}}, env=env)
+        self.assertExit(proc, 0)
+        return json.loads(proc.stdout)["hookSpecificOutput"]["permissionDecision"] if proc.stdout else "allow"
+
+    def test_file_tools_on_guard_files_and_env_files(self):
+        for tool, path in (("Edit", "onbelay.config.json"), ("Write", ".onbelay/bin/protect.py"),
+                           ("MultiEdit", "scripts/packs/stripe.json"), ("Write", "hooks/claude/hooks.json"),
+                           ("Edit", ".claude/settings.json"), ("Write", ".git/hooks/pre-push")):
+            with self.subTest(tool=tool, path=path):
+                self.assertEqual(self.file_tool(tool, path), "ask")
+        self.assertEqual(self.file_tool("Edit", "onbelay.config.json", env=dict(self.env, ONBELAY_AWAY="1")), "deny")
+        for tool, path in (("Edit", "src/app.py"), ("Write", "docs/a.md"), ("NotebookEdit", "nb/a.ipynb"),
+                           ("Read", "src/app.py"), ("Read", ".env.example"), ("Read", "onbelay.config.json")):
+            with self.subTest(tool=tool, path=path):
+                self.assertEqual(self.file_tool(tool, path), "allow")
+        for path in (".env", ".env.local", "app/.env.production"):
+            with self.subTest(path=path):
+                self.assertEqual(self.file_tool("Read", path), "deny")
 
     def test_works_from_a_copied_bin(self):
         import shutil
@@ -223,7 +245,7 @@ class Mcp(Base):
         self.assertEqual(self.mcp("mcp__weather__get_forecast"), "allow")
 
     def test_mcp_rows(self):
-        self.assertEqual(len(MCP_ROWS), 41)
+        self.assertEqual(len(MCP_ROWS), 53)
         for num, expect, tool, args in MCP_ROWS:
             with self.subTest(row=num):
                 proc = self.hook({"tool_name": tool, "tool_input": json.loads(args)})
@@ -485,6 +507,66 @@ class ProjectFiles(Base):
                 self.expect(cmd, 0)
         write(os.path.join(self.proj, ".env"), fill("DATABASE_URL={LU}\n"))
         self.expect("pnpm run db:push", 0)
+        # global flags before the script name are skipped; a folder flag reads that folder's package.json
+        for cmd in ("npm --silent run deploy", "yarn -s migrate:prod", "pnpm --silent migrate:prod",
+                    "npm --loglevel error run deploy", "bun --silent run migrate:prod"):
+            with self.subTest(cmd=cmd):
+                self.expect(cmd, 1)
+        write(os.path.join(self.proj, "sub", "package.json"),
+              json.dumps({"scripts": {"ship": "git push origin main", "ok": "echo ok"}}))
+        for cmd in ("npm --prefix sub run ship", "pnpm -C sub run ship", "pnpm --dir sub ship"):
+            with self.subTest(cmd=cmd):
+                self.expect(cmd, 1)
+        self.expect("npm --prefix sub run ok", 0)
+
+    def test_follow_limits_ask(self):
+        chain = {"a%d" % n: "pnpm run a%d" % (n + 1) for n in range(12)}
+        chain["a12"] = "echo done"
+        write(os.path.join(self.proj, "package.json"), json.dumps({"scripts": chain}))
+        self.expect("pnpm run a0", 3)
+        self.expect("pnpm run a10", 0)
+        proc = self.check("pnpm run a0", env=dict(self.env, ONBELAY_AWAY="1"))
+        self.assertExit(proc, 1)
+        write(os.path.join(self.proj, "Makefile"),
+              "".join("t%d: t%d\n\techo %d\n" % (n, n + 1, n) for n in range(15)) + "t15:\n\techo end\n")
+        self.expect("make t0", 3)
+        self.expect("make t12", 0)
+        write(os.path.join(self.proj, "Makefile"),
+              "all: " + " ".join("x%d" % n for n in range(60)) + "\n" +
+              "".join("x%d:\n\techo %d\n" % (n, n) for n in range(60)))
+        self.expect("make all", 3)
+        write(os.path.join(self.proj, "package.json"),
+              json.dumps({"scripts": {"x": "echo x"}, "pad": "y" * (300 * 1024)}))
+        self.expect("pnpm run x", 3)
+
+    def test_make_last_assignment_wins(self):
+        recipe = "reset:\n\tpsql $(DB) -c \"drop schema public cascade\"\n"
+        write(os.path.join(self.proj, "Makefile"), fill("DB = {LU}\nDB = {PU}\n") + recipe)
+        self.expect("make reset", 1)
+        write(os.path.join(self.proj, "Makefile"), fill("DB := {PU}\nDB := {LU}\n") + recipe)
+        self.expect("make reset", 0)
+        write(os.path.join(self.proj, "Makefile"), fill("DB = {LU}\nDB ?= {PU}\n") + recipe)
+        self.expect("make reset", 0)
+        write(os.path.join(self.proj, "Makefile"), fill("DB ?= {PU}\n") + recipe)
+        self.expect("make reset", 1)
+
+    def test_config_file_databases_setting(self):
+        for cmd in ("python manage.py migrate", "npx knex migrate:latest", "rails db:setup", "alembic upgrade head"):
+            with self.subTest(cmd=cmd):
+                self.expect(cmd, 3)
+        cfg = dict(NODE_CONFIG, guard={"config_file_databases": "local"})
+        write(os.path.join(self.proj, "onbelay.config.json"), json.dumps(cfg))
+        for cmd in ("python manage.py migrate", "npx knex migrate:latest", "rails db:setup", "alembic upgrade head",
+                    "docker compose exec web python manage.py migrate"):
+            with self.subTest(cmd=cmd):
+                self.expect(cmd, 0)
+        self.expect("npx knex migrate:latest --env production", 1)
+        self.expect("npx prisma migrate deploy", 1)
+        write(os.path.join(self.proj, "onbelay.config.json"),
+              json.dumps(dict(NODE_CONFIG, guard={"config_file_databases": "maybe"})))
+        proc = self.check("ls")
+        self.assertExit(proc, 1)
+        self.assertIn("config-invalid", proc.stdout)
 
     def test_makefile_recipes(self):
         text = ("DB ?= %s\n\nreset:\n\t@psql $(DB) -c \"drop schema public cascade\"\n\ntest:\n\tnpm test\n\n"
@@ -507,7 +589,7 @@ class ProjectFiles(Base):
         self.expect("source .env && npx prisma migrate dev", 1)
         write(os.path.join(self.proj, ".env.local"), fill("DATABASE_URL={PU}\n"))
         self.expect("pnpm exec drizzle-kit push", 1)
-        self.expect("npx knex migrate:latest", 1)
+        self.expect("npx knex migrate:latest", 3)  # knex reads its knexfile, not .env: a config-file database
         proc = self.check("npx prisma migrate dev")
         self.assertNotIn("localhost", proc.stdout + proc.stderr)
 

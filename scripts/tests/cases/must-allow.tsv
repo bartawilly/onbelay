@@ -153,6 +153,12 @@ allow	bundle exec rails db:migrate
 allow	bin/rails generate migration AddUsers
 allow	DATABASE_URL={LU} RAILS_ENV=test rails db:reset
 allow	goose postgres {LU} up
+allow	goose -dir db/migrations postgres {LU} up
+allow	dbmate -d db/migrations --url {LU} up
+allow	docker --context desktop-linux exec db psql -c "delete from t"
+allow	docker --context orbstack exec db psql -c "delete from t"
+allow	git rm src/old.py
+allow	DATABASE_URL={LU} python manage.py custom_cleanup
 allow	goose sqlite3 ./app.db up
 allow	goose create add_users sql
 allow	migrate -database {LU} -path db/migrations up

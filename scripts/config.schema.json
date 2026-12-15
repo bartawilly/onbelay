@@ -102,6 +102,13 @@
         }
       }
     },
+    "guard": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "config_file_databases": {"type": "string", "enum": ["local", "ask"]}
+      }
+    },
     "protect": {
       "type": "object",
       "additionalProperties": false,

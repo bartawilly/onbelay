@@ -9,7 +9,7 @@
   {"rule": "Agents do not merge pull requests", "level": "agent-hook", "by": "protect.py --hook, git-protected pack (Claude Code)"},
   {"rule": "No process kills by name or pattern", "level": "agent-hook", "by": "protect.py --hook, process pack (Claude Code)"},
   {"rule": "Deploys and cluster writes to production or an unknown environment are refused", "level": "agent-hook", "by": "protect.py --hook, infra pack (Claude Code)"},
-  {"rule": "Agents do not turn the guard off, print environment files or dumps, or wipe the repository unasked", "level": "agent-hook", "by": "protect.py --hook, core checks (Claude Code)"},
+  {"rule": "Agents do not turn the guard off (deletes refused, edits ask), print environment files or dumps, or wipe the repository unasked", "level": "agent-hook", "by": "protect.py --hook, core checks and file tools (Claude Code)"},
   {"rule": "A guard ask with no human present becomes a deny plus a card", "level": "agent-hook", "by": "protect.py --hook in away mode (Claude Code)"},
   {"rule": "Away mode refuses to stop while ready work and caps remain", "level": "agent-hook", "by": "keep-going.py --hook (Claude Code)"},
   {"rule": "Each session starts with STATE, overdue checks, the next item and open cards", "level": "agent-hook", "by": "session-start.py --hook (Claude Code)"},
