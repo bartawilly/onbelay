@@ -1306,6 +1306,8 @@ def unwrap(words, overlay, ssh_host, depth, seg, piped):
                 return [cmd()]
             for key, value in extra:
                 overlay = overlay.with_var(key, value)
+            if not context:
+                context = var_value("DOCKER_HOST", overlay)  # set on the line, else inherited
             if context:
                 ssh_host = "docker:" + context  # a named docker context or host is where the command runs
             words[:] = inner
@@ -2203,7 +2205,7 @@ MIGRATION_VALUE_FLAGS = {"--db-url", "--url", "--from-url", "--to-url", "--file"
                          "-database", "-path", "-source", "--database-url", "-D", "--dev-url", "--migrations-dir",
                          "-e", "--environment", "--settings", "-u", "--source", "--dir", "-dir", "-table",
                          "-certfile", "-ssl-cert", "-ssl-key", "-timeout", "-env", "-d", "-s", "--schema-file",
-                         "--migrations-table", "--wait-timeout", "--env-file"}
+                         "--migrations-table", "--wait-timeout", "--env-file", "--database", "-environment"}
 SUPABASE_REMOTE = {("db", "push"), ("db", "dump"), ("db", "pull"), ("migration", "repair"), ("migration", "list")}
 SUPABASE_WRITE = {("db", "push"), ("db", "reset"), ("db", "execute"), ("db", "query"), ("migration", "up"),
                   ("migration", "down"), ("migration", "repair"), ("migration", "squash")}
@@ -2349,9 +2351,14 @@ def prod_signal(cmd, config):
     if PROD_SETTINGS.search(settings):
         return True
     _, flags, assigns = cli_args(cmd)
-    for flag in ("--env", "-e", "--environment"):
+    for flag in ("--env", "-e", "--environment", "-environment", "--database"):
         if flag in flags and flags[flag][1] and named_env(flags[flag][0]) == "production":
             return True
+    for flag in ("-c", "--config"):
+        if flag in flags and flags[flag][1] and name_env(flags[flag][0] or "", config) == "production":
+            return True
+    if "-x" in flags and flags["-x"][1] and named_env((flags["-x"][0] or "").partition("=")[2]) == "production":
+        return True
     if "--settings" in flags and flags["--settings"][1] and PROD_SETTINGS.search(flags["--settings"][0] or ""):
         return True
     return any(named_env(assigns[k][0]) == "production" for k in ENV_MARKERS if k in assigns and assigns[k][1])
@@ -2546,7 +2553,15 @@ LOCAL_CONTEXT = re.compile(r"(?i)^(kind-.*|minikube|docker-desktop|docker-for-de
 def remote_env(where, config):
     """The environment of a local-looking host reached elsewhere: a docker context by its name, else unknown."""
     if isinstance(where, str) and where.startswith("docker:"):
-        return name_env(where[len("docker:"):], config)
+        name = where[len("docker:"):]
+        if name.startswith("unix://"):
+            return "local"  # a socket on this machine
+        if "://" in name:
+            host = re.sub(r":[0-9]+$", "", name.split("://", 1)[1].split("/")[0].split("@")[-1]).strip("[]")
+            if host.lower() in ("localhost", "127.0.0.1", "::1"):
+                return "local"
+            return name_env(host, config)
+        return name_env(name, config)
     return "unknown"
 
 

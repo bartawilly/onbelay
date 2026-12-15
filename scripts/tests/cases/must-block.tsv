@@ -311,6 +311,13 @@ deny	STAGE=live npx sequelize-cli db:migrate
 deny	DJANGO_SETTINGS_MODULE=app.settings.production python manage.py migrate
 deny	python manage.py migrate --settings=app.settings.production
 deny	rails db:setup -e production
+deny	python manage.py migrate --database=production
+deny	alembic -c production.ini upgrade head
+deny	alembic --config deploy/production.ini upgrade head
+deny	flyway -environment=production migrate
+deny	flyway --environment production migrate
+deny	alembic -x env=production upgrade head
+deny	DOCKER_HOST=ssh://prod-host docker compose exec web python manage.py migrate
 deny	goose -dir db/migrations postgres {PU} up
 deny	goose -dir db/migrations -table goose_db_version postgres {PU} up
 deny	goose -dir db/migrations postgres {PU} some-new-verb

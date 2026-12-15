@@ -53,8 +53,8 @@ class Base(TempCase):
 class Rows(Base):
     def test_row_counts(self):
         # the first 42 block rows and 40 allow rows are DESIGN s5; the rest are bypass classes
-        self.assertEqual(len(BLOCK), 382)
-        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 335)
+        self.assertEqual(len(BLOCK), 389)
+        self.assertEqual(sum(1 for r in BLOCK if r[1] == "deny"), 342)
         self.assertEqual(sum(1 for r in BLOCK if r[1] == "ask"), 47)
         self.assertEqual(len(ALLOW), 208)
 
@@ -573,6 +573,23 @@ class ProjectFiles(Base):
             with self.subTest(cmd=cmd):
                 self.expect(cmd, 1)
         self.expect("npx knex migrate:latest", 1, NODE_ENV="production")
+        for cmd in ("python manage.py migrate --database=production", "python manage.py migrate --database live",
+                    "alembic -c production.ini upgrade head", "alembic --config deploy/prod.ini upgrade head",
+                    "flyway -environment=production migrate", "flyway --environment production migrate",
+                    "alembic -x env=production upgrade head",
+                    "DOCKER_HOST=ssh://prod-host docker compose exec web python manage.py migrate",
+                    "DOCKER_HOST=tcp://10.0.0.9:2376 docker exec web python manage.py migrate"):
+            with self.subTest(cmd=cmd):
+                self.expect(cmd, 1)
+        self.expect("docker compose exec web python manage.py migrate", 1, DOCKER_HOST="ssh://prod-host")
+        for cmd in ("python manage.py migrate --database=default", "alembic -c alembic.ini upgrade head",
+                    "flyway -environment=dev migrate", "alembic -x env=test upgrade head",
+                    "DOCKER_HOST=unix:///var/run/docker.sock docker compose exec web python manage.py migrate",
+                    "DOCKER_HOST=tcp://localhost:2375 docker exec web python manage.py migrate"):
+            with self.subTest(cmd=cmd):
+                self.expect(cmd, 0)
+        self.expect("docker compose exec web python manage.py migrate", 0,
+                    DOCKER_HOST="unix:///Users/me/.colima/docker.sock")
         for cmd in ("ssh localhost 'python manage.py migrate'",
                     "docker --context desktop-linux compose exec web python manage.py migrate",
                     "NODE_ENV=development npx knex migrate:latest"):
