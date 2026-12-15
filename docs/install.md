@@ -49,7 +49,7 @@ Not verified. The Cursor CLI could not log in under a test home, so skill discov
 
 Until this step has run, onbelay does nothing in the project: the guard allows every command and the away loop never holds a session, because both switch on only where `onbelay.config.json` exists. A config that exists but is broken does the opposite: the guard refuses every shell call until it is fixed. Away mode will not arm without a config.
 
-Open your agent in the project and say "set up onbelay in this project" (or type `/onbelay:setup` on Claude Code). It looks at the project, asks up to five questions with defaults, then runs:
+Open your agent in the project and say "set up onbelay in this project" (or type `/onbelay:setup` on Claude Code). It looks at the project, shows what it would set up in plain words, and asks once: "OK, or what should change?" Then it runs:
 
 ```
 python3 <kit>/skills/setup/apply.py apply --git-hooks --ci
@@ -58,7 +58,7 @@ python3 <kit>/skills/setup/apply.py apply --git-hooks --ci
 | Flag | Adds |
 |---|---|
 | none | `onbelay.config.json` (only if absent), the managed block in `AGENTS.md`, an `@AGENTS.md` import in `CLAUDE.md` (skipped when `CLAUDE.md` is a link to `AGENTS.md`), and `.onbelay/` with the scripts in `bin/` |
-| `--git-hooks` | sets `core.hooksPath` to `.onbelay/hooks` (pre-commit and pre-push gates). Hooks that ran before, in `.git/hooks` or another hooks path, still run first. It refuses if a hook it cannot chain would stop running; husky 9 and git-lfs installs always hit this. `remove` restores the old setting |
+| `--git-hooks` | installs the pre-commit and pre-push gates in `onbelay-hooks/` inside the repository's git folder and points `core.hooksPath` at it, so every checkout and worktree runs them. Hooks that ran before, in `.git/hooks` or another hooks path, still run first. It refuses if a hook it cannot chain would stop running; husky 9 and git-lfs installs always hit this. `remove` restores the old setting |
 | `--ci` | `.github/workflows/onbelay-gates.yml` |
 
 Running it again changes nothing. After upgrading the kit, say "set up onbelay again" to refresh `.onbelay/bin/` and the block.
@@ -85,4 +85,4 @@ codex plugin remove onbelay@onbelay            # Codex
 npx skills remove autonomy design-gate evidence grounding memory orchestration review-loop risk setup test-proof -y
 ```
 
-`remove` takes out the blocks, `.onbelay/bin/`, `.onbelay/hooks/`, the hooks setting and the workflow file if you did not edit it, and restores files that existed before. It keeps `onbelay.config.json` and the state in `.onbelay/` (ledger, cards, memory); delete those by hand if you want no trace.
+`remove` takes out the blocks, `.onbelay/bin/`, the installed hooks, the hooks setting and the workflow file if you did not edit it, and restores files that existed before. It keeps `onbelay.config.json` and the state in `.onbelay/` (ledger, cards, memory); delete those by hand if you want no trace.

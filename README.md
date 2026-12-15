@@ -55,7 +55,7 @@ npx skills add bartawilly/onbelay
 Set up onbelay in this project.
 ```
 
-On Claude Code, `/onbelay:setup` does the same. The agent looks at the project and asks a few questions with defaults: your test commands, which paths are risky, which database hosts are production, whether to add git hooks and a CI workflow. Then it writes `onbelay.config.json`, a short block in `AGENTS.md` and the `.onbelay/` folder. Running it again changes nothing, and it can be [removed](#uninstall).
+On Claude Code, `/onbelay:setup` does the same. The agent looks at the project, then shows in plain words what it found (your test commands, which folders need extra care, which database hosts are production, your main branches) and asks once: "OK, or what should change?". Git hooks and a CI workflow are offered, never forced. Then it writes `onbelay.config.json`, a short block in `AGENTS.md` and the `.onbelay/` folder. Running it again changes nothing, and it can be [removed](#uninstall).
 
 **Setup is what switches onbelay on.** In a project without `onbelay.config.json` the guard and the away loop do nothing, so installing the plugin never changes how your other repositories behave, and away mode refuses to start there.
 
@@ -118,7 +118,7 @@ What a session looks like (an illustration of the steps above, not a recording):
 >
 > **Agent:** reads you the brief: two items built with their commit ids, one question for you, two branches ready to merge.
 
-The agent picks these phrases up from skill text it is asked to follow, and that route has not been recorded in a session yet. If yours misses one, the slash commands under [Everyday use](#everyday-use) are the sure route on Claude Code.
+The agent picks these phrases up from skill text it is asked to follow. One real session driven only by plain words, a bare ticket key and an answer typed in the chat is on record ([receipt](docs/receipts/2026-12-15-plain-words-session.md)). If yours misses a phrase, the slash commands under [Everyday use](#everyday-use) are the sure route on Claude Code.
 
 Want to watch a run before trusting it with your code? [Try it on the demo app first](docs/getting-started.md#try-it-on-the-demo-app-first).
 
@@ -255,7 +255,7 @@ Real scripts, scripted calls, no model in the loop. Recorded from [assets/tapes/
 - **Agent hooks are Claude Code only in this version.** That covers the guard, the Stop-hook loop and the session-start brief. On other agents the enforced rules are the git hooks and the CI checks.
 - **One real away session so far.** One agent, one small app, one run. The guard refusals shown under Proof come from scripted calls, not from that session.
 - **Advised rules are advice.** Red test first, receipts in reports and the review loop depend on the agent following the skill text. [Enforced vs advised](#enforced-vs-advised) says which rules those are.
-- **Plain words are advised too.** Whether "I'm heading out" arms away mode, or a pasted ticket lands on the ledger, depends on the agent following the skill text. No session of that is on record yet; the recorded one started from the slash command.
+- **Plain words are advised too.** Whether "I'm heading out" arms away mode, or a pasted ticket lands on the ledger, depends on the agent following the skill text. One session of that is on record ([receipt](docs/receipts/2026-12-15-plain-words-session.md)); it also showed the agent building work nobody asked for while away, which 0.1.1 changes.
 - **Untested agents.** Cursor, Gemini CLI, OpenCode and GitHub Copilot are listed as `untested`; the Codex install from the GitHub URL has not been rehearsed.
 - **Python 3.8** is the stated floor: the full `make check` passes on 3.8.20 and 3.15, and CI runs 3.8 and 3.12.
 - **A human merges, always.** Builders hold at READY-TO-PUSH and the guard refuses the merge commands it recognises. Delegated merge is on the [roadmap](docs/roadmap.md). Windows means WSL.
@@ -277,6 +277,8 @@ A rule is only as strong as the thing that checks it. The ladder, strongest firs
 | Writes to production and printing a pack's secrets by name (key files, named secret variables) are refused; staging writes ask | agent hook (Claude Code) | `protect.py --hook (Claude Code)` |
 | Agents do not merge pull requests | agent hook (Claude Code) | `protect.py --hook, git-protected pack (Claude Code)` |
 | No process kills by name or pattern | agent hook (Claude Code) | `protect.py --hook, process pack (Claude Code)` |
+| Deploys and cluster writes to production or an unknown environment are refused | agent hook (Claude Code) | `protect.py --hook, infra pack (Claude Code)` |
+| Agents do not turn the guard off, print environment files or dumps, or wipe the repository unasked | agent hook (Claude Code) | `protect.py --hook, core checks (Claude Code)` |
 | A guard ask with no human present becomes a deny plus a card | agent hook (Claude Code) | `protect.py --hook in away mode (Claude Code)` |
 | Away mode refuses to stop while ready work and caps remain | agent hook (Claude Code) | `keep-going.py --hook (Claude Code)` |
 | Each session starts with STATE, overdue checks, the next item and open cards | agent hook (Claude Code) | `session-start.py --hook (Claude Code)` |
@@ -299,10 +301,10 @@ Measured from the tree by `make facts`, which fails when this table and the tree
 <!-- facts:inside -->
 | Part | Count | Cap | Bytes |
 |---|---:|---:|---:|
-| Skills (`skills/*/SKILL.md`) | 10 | 10 | 36,645 |
+| Skills (`skills/*/SKILL.md`) | 10 | 10 | 38,118 |
 | Agents (`agents/*.md`) | 5 | 5 | 7,774 |
-| Scripts (`scripts/*.py`, shared `_lib.py` not counted) | 12 | 12 | 191,332 |
-| Always loaded (AGENTS block 1,854 + descriptions 2,750 + session-start cap 1,536) | - | 8,192 | 6,140 |
+| Scripts (`scripts/*.py`, shared `_lib.py` not counted) | 12 | 12 | 238,307 |
+| Always loaded (AGENTS block 1,854 + descriptions 2,773 + session-start cap 1,536) | - | 8,192 | 6,163 |
 <!-- /facts -->
 
 - **Skills:** `grounding`, `autonomy`, `evidence`, `orchestration`, `review-loop`, `test-proof`, `design-gate`, `risk`, `memory`, `setup`.
@@ -371,7 +373,7 @@ codex plugin remove onbelay@onbelay            # Codex
 npx skills remove autonomy design-gate evidence grounding memory orchestration review-loop risk setup test-proof -y
 ```
 
-`remove` takes out the blocks, `.onbelay/bin/`, `.onbelay/hooks/`, the hooks setting and the workflow file if you did not edit it. It keeps `onbelay.config.json` and your state (ledger, cards, memory); delete those by hand if you want no trace. Details: [docs/install.md](docs/install.md#remove).
+`remove` takes out the blocks, `.onbelay/bin/`, the installed hooks, the hooks setting and the workflow file if you did not edit it. It keeps `onbelay.config.json` and your state (ledger, cards, memory); delete those by hand if you want no trace. Details: [docs/install.md](docs/install.md#remove).
 
 ## More
 

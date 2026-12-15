@@ -39,7 +39,7 @@ Open your agent in the project and say:
 Set up onbelay in this project.
 ```
 
-On Claude Code, `/onbelay:setup` does the same. The agent reads the project, then asks up to five questions in one message. Each has a default, so a short "yes to all" works.
+On Claude Code, `/onbelay:setup` does the same. The agent reads the project, shows what it would set up in plain words, and asks once: "OK, or what should change?". A short "OK" works.
 
 | It asks | It writes |
 |---|---|
